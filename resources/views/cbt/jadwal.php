@@ -434,7 +434,7 @@ $currentView = $_GET['view'] ?? 'grid';
                                             <?php else: ?>
                                                 <?php foreach($kelasList as $k): ?>
                                                     <?php 
-                                                    $cell = $jadwal_master[$h][$jamStr][$k['id']] ?? ($jadwal_master[$h][$jamStr][$k['nama_kelas']] ?? null);
+                                                    $cell = $jadwal_master[$h][$jamStr][$k['nama_kelas']] ?? null;
                                                     ?>
                                                     <?php if($cell): ?>
                                                     <td class="cell-filled" onclick="openDetailModal(<?php echo htmlspecialchars(json_encode($cell), ENT_QUOTES, 'UTF-8'); ?>)" title="Klik untuk lihat detail / hapus">
@@ -1379,7 +1379,7 @@ $currentView = $_GET['view'] ?? 'grid';
                     currentExam = JADWAL_MASTER[hari][jamStr][kelasNama];
                 } else if (dateVal && JADWAL_MASTER[dateVal] && JADWAL_MASTER[dateVal][jamStr] && JADWAL_MASTER[dateVal][jamStr][kelasNama]) {
                     currentExam = JADWAL_MASTER[dateVal][jamStr][kelasNama];
-                } else if (JADWAL_MASTER[plainHari] && JADWAL_MASTER[plainHari][jamStr] && JADWAL_MASTER[plainHari][jamStr][kelasNama]) {
+                } else if (!dateVal && JADWAL_MASTER[plainHari] && JADWAL_MASTER[plainHari][jamStr] && JADWAL_MASTER[plainHari][jamStr][kelasNama]) {
                     currentExam = JADWAL_MASTER[plainHari][jamStr][kelasNama];
                 }
 

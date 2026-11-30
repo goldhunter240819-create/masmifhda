@@ -1218,19 +1218,15 @@ class CbtController {
             $slot = $gr['jam_slot'];
             $kKey = !empty($gr['kelas_id']) ? $gr['kelas_id'] : $gr['kelas_nama'];
 
-            // 1. Simpan key hari mentah ('Kamis')
-            $jadwal_master[$h][$slot][$kKey] = $gr;
-            $jadwal_master[$h][$slot][$gr['kelas_nama']] = $gr;
-
-            // 2. Simpan jika ada tanggal 'YYYY-MM-DD'
+            // Isolasi ketat berdasarkan tanggal & kelas_nama agar hari sama di minggu berbeda dan kelas sebelah tidak saling menimpa
             if (!empty($tgl)) {
-                $jadwal_master[$tgl][$slot][$kKey] = $gr;
                 $jadwal_master[$tgl][$slot][$gr['kelas_nama']] = $gr;
 
                 $mNum = (int)date('n', strtotime($tgl));
                 $dayLabel = $h . ' (' . date('d', strtotime($tgl)) . ' ' . ($bulanIndoShort[$mNum] ?? '') . ')';
-                $jadwal_master[$dayLabel][$slot][$kKey] = $gr;
                 $jadwal_master[$dayLabel][$slot][$gr['kelas_nama']] = $gr;
+            } else {
+                $jadwal_master[$h][$slot][$gr['kelas_nama']] = $gr;
             }
         }
 
@@ -1346,10 +1342,8 @@ class CbtController {
                 $checkSql = "SELECT id FROM cbt_jadwal_grid WHERE jam_slot = ? AND kelas_nama = ?";
                 $params = [$jam_slot, $kelas_nama];
                 if (!empty($tanggal)) {
-                    $checkSql .= " AND (tanggal = ? OR (tanggal IS NULL AND (hari = ? OR hari = ?)))";
+                    $checkSql .= " AND tanggal = ?";
                     $params[] = $tanggal;
-                    $params[] = $hari;
-                    $params[] = $plainHari;
                 } else {
                     $checkSql .= " AND (hari = ? OR hari = ?)";
                     $params[] = $hari;
@@ -1800,10 +1794,8 @@ class CbtController {
                             $checkSql = "SELECT id FROM cbt_jadwal_grid WHERE jam_slot = ? AND kelas_nama = ?";
                             $params = [$jam_slot, $kelas_nama];
                             if (!empty($tanggal)) {
-                                $checkSql .= " AND (tanggal = ? OR (tanggal IS NULL AND (hari = ? OR hari = ?)))";
+                                $checkSql .= " AND tanggal = ?";
                                 $params[] = $tanggal;
-                                $params[] = $hari;
-                                $params[] = $plainHari;
                             } else {
                                 $checkSql .= " AND (hari = ? OR hari = ?)";
                                 $params[] = $hari;
@@ -1832,10 +1824,8 @@ class CbtController {
                             $delSql = "DELETE FROM cbt_jadwal_grid WHERE jam_slot = ? AND kelas_nama = ?";
                             $delParams = [$jam_slot, $kelas_nama];
                             if (!empty($tanggal)) {
-                                $delSql .= " AND (tanggal = ? OR (tanggal IS NULL AND (hari = ? OR hari = ?)))";
+                                $delSql .= " AND tanggal = ?";
                                 $delParams[] = $tanggal;
-                                $delParams[] = $hari;
-                                $delParams[] = $plainHari;
                             } else {
                                 $delSql .= " AND (hari = ? OR hari = ?)";
                                 $delParams[] = $hari;
@@ -1932,10 +1922,8 @@ class CbtController {
                             $checkSql = "SELECT id FROM cbt_jadwal_grid WHERE jam_slot = ? AND kelas_nama = ?";
                             $params = [$jam_slot, $kNama];
                             if (!empty($tgl)) {
-                                $checkSql .= " AND (tanggal = ? OR (tanggal IS NULL AND (hari = ? OR hari = ?)))";
+                                $checkSql .= " AND tanggal = ?";
                                 $params[] = $tgl;
-                                $params[] = $hari;
-                                $params[] = $plainHari;
                             } else {
                                 $checkSql .= " AND (hari = ? OR hari = ?)";
                                 $params[] = $hari;
