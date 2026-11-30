@@ -505,6 +505,57 @@ try {
         $output .= "Sync Bahasa Inggris error: " . $e->getMessage() . "\n";
     }
 
+    // 3.11e Pastikan ujian Matematika (664 XI F.1, 665 XII F.1, 666 XII F.2) memakai paket Matematika (188/189), bukan Matematika Lanjutan (190/191)
+    try {
+        $matTargets = [
+            664 => 188,
+            665 => 189,
+            666 => 189,
+        ];
+        $bsDbM = isset($dbSiakad) ? $dbSiakad : $dbCore;
+        foreach ($matTargets as $uMatId => $paketMatId) {
+            $curPkt = (int)$dbCore->query("SELECT COALESCE(paket_id, 0) FROM cbt_ujian WHERE id = {$uMatId}")->fetchColumn();
+            $curMapel = (string)$dbCore->query("SELECT COALESCE(mapel_nama, '') FROM cbt_ujian WHERE id = {$uMatId}")->fetchColumn();
+            if ($curPkt !== $paketMatId || $curMapel !== 'Matematika') {
+                $dbCore->prepare("UPDATE cbt_ujian SET mapel_nama = 'Matematika', paket_id = ? WHERE id = ?")->execute([$paketMatId, $uMatId]);
+                $hasPesertaM = (int)$dbCore->query("SELECT COUNT(*) FROM cbt_peserta WHERE ujian_id = {$uMatId}")->fetchColumn();
+                if ($hasPesertaM === 0) {
+                    $stBsM = $bsDbM->prepare("SELECT * FROM bs_soal WHERE paket_id = ? ORDER BY nomor_urut ASC, id ASC");
+                    $stBsM->execute([$paketMatId]);
+                    $bsRowsM = $stBsM->fetchAll(PDO::FETCH_ASSOC);
+                    if (empty($bsRowsM) && $bsDbM !== $dbCore) {
+                        $stBsM = $dbCore->prepare("SELECT * FROM bs_soal WHERE paket_id = ? ORDER BY nomor_urut ASC, id ASC");
+                        $stBsM->execute([$paketMatId]);
+                        $bsRowsM = $stBsM->fetchAll(PDO::FETCH_ASSOC);
+                    }
+                    if (!empty($bsRowsM)) {
+                        $dbCore->exec("DELETE FROM cbt_soal WHERE ujian_id = {$uMatId}");
+                        $stInsM = $dbCore->prepare("INSERT INTO cbt_soal (ujian_id, nomor_urut, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci_jawaban, bobot, tipe_soal, konten_tambahan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                        foreach ($bsRowsM as $idxM => $bm) {
+                            $stInsM->execute([
+                                $uMatId,
+                                (int)($bm['nomor_urut'] ?? ($idxM + 1)),
+                                $bm['pertanyaan'] ?? '',
+                                $bm['opsi_a'] ?? '',
+                                $bm['opsi_b'] ?? '',
+                                $bm['opsi_c'] ?? '',
+                                $bm['opsi_d'] ?? '',
+                                $bm['opsi_e'] ?? '',
+                                $bm['kunci_jawaban'] ?? 'A',
+                                $bm['bobot'] ?? 1,
+                                $bm['tipe_soal'] ?? 'sec_pg',
+                                $bm['konten_tambahan'] ?? null
+                            ]);
+                        }
+                    }
+                }
+            }
+        }
+        $output .= "Ujian Matematika (664, 665, 666) disinkronkan ke paket Matematika (188/189).\n";
+    } catch (\Throwable $e) {
+        $output .= "Sync Matematika error: " . $e->getMessage() . "\n";
+    }
+
     $output .= "\nCBT Tables ensured, simulation attendance cleaned, and exam names synchronized.\n";
 } catch (\Throwable $e) {
     $output .= "\nCBT Tables ensure error: " . $e->getMessage() . "\n";
