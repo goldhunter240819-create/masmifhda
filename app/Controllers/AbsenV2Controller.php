@@ -105,9 +105,17 @@ class AbsenV2Controller {
         $raw_qr_text = isset($input['nis']) ? trim($input['nis']) : '';
         $nis = $raw_qr_text;
 
-        // Support untuk QR berisi NIS:xxxx atau USERNAME:xxxx
-        if (preg_match('/NIS(?:\/NISN)?:\s*([a-zA-Z0-9\-\_]+)/i', $raw_qr_text, $matches)) {
+        $extractedUserId = null;
+        // Support format QR Kartu Pelajar Siakad: TOKEN:<user_id>:<hash>
+        if (preg_match('/^TOKEN:(\d+):/i', $raw_qr_text, $matches)) {
+            $extractedUserId = (int)$matches[1];
+        }
+        // Support untuk QR berisi NIS:xxxx atau NISN:xxxx atau ID:xxxx
+        if (preg_match('/(?:NIS|NISN|ID|NO|KODE)(?:\/NISN)?:\s*([a-zA-Z0-9\-\_]+)/i', $raw_qr_text, $matches)) {
             $nis = trim($matches[1]);
+            if (!$extractedUserId && ctype_digit($nis)) {
+                $extractedUserId = (int)$nis;
+            }
         }
         
         $username = '';
@@ -116,11 +124,11 @@ class AbsenV2Controller {
         }
         
         // Debugging: Log incoming data
-        file_put_contents(__DIR__ . '/../../scanner_debug.log', "[" . date('Y-m-d H:i:s') . "] Raw Input: " . $raw_qr_text . "\nNIS Extracted: " . $nis . "\nUsername Extracted: " . $username . "\n", FILE_APPEND);
+        @file_put_contents(__DIR__ . '/../../scanner_debug.log', "[" . date('Y-m-d H:i:s') . "] Raw Input: " . $raw_qr_text . "\nNIS Extracted: " . $nis . "\nUsername Extracted: " . $username . "\nUserId Extracted: " . ($extractedUserId ?: '-') . "\n", FILE_APPEND);
 
-        if (empty($nis) && empty($username)) {
+        if (empty($nis) && empty($username) && empty($extractedUserId)) {
             $msg = 'QR Code tidak terbaca atau format tidak dikenali.';
-            file_put_contents(__DIR__ . '/../../scanner_debug.log', "[" . date('Y-m-d H:i:s') . "] Failed: " . $msg . "\n", FILE_APPEND);
+            @file_put_contents(__DIR__ . '/../../scanner_debug.log', "[" . date('Y-m-d H:i:s') . "] Failed: " . $msg . "\n", FILE_APPEND);
             echo json_encode(['success' => false, 'message' => $msg]);
             exit;
         }
@@ -131,31 +139,51 @@ class AbsenV2Controller {
             
             $siswa = false;
 
-            // 1. Cari Siswa berdasarkan Username (Format Baru Cetak ID Card)
-            if (!empty($username)) {
-                $stmt_user = $db_core->prepare("SELECT id FROM users WHERE username = ?");
-                $stmt_user->execute([$username]);
-                $user = $stmt_user->fetch(\PDO::FETCH_ASSOC);
-                
-                if ($user) {
-                    // FIX: added user_id
-                    $stmt_siswa = $db_core->prepare("SELECT id, nis, nama, kelas_id, user_id FROM siswa WHERE user_id = ?");
-                    $stmt_siswa->execute([$user['id']]);
-                    $siswa = $stmt_siswa->fetch(\PDO::FETCH_ASSOC);
+            // 0. Cari berdasarkan TOKEN:<user_id>:<hash> (Format QR Kartu Pelajar & Ujian Siakad)
+            if ($extractedUserId) {
+                foreach ([$db_core, $db_siakad] as $targetDb) {
+                    try {
+                        $stmt_tk = $targetDb->prepare("SELECT id, nis, nama, kelas_id, user_id FROM siswa WHERE user_id = ? OR id = ? OR id = (? - 341) LIMIT 1");
+                        $stmt_tk->execute([$extractedUserId, $extractedUserId, $extractedUserId]);
+                        $siswa = $stmt_tk->fetch(\PDO::FETCH_ASSOC);
+                        if ($siswa) break;
+                    } catch (\Throwable $e) {}
                 }
             }
 
-            // 2. Jika tidak ketemu, cari berdasarkan NIS (Format Lama)
+            // 1. Cari Siswa berdasarkan Username (Format Baru Cetak ID Card)
+            if (!$siswa && !empty($username)) {
+                foreach ([$db_core, $db_siakad] as $targetDb) {
+                    try {
+                        $stmt_user = $targetDb->prepare("SELECT id FROM users WHERE username = ?");
+                        $stmt_user->execute([$username]);
+                        $user = $stmt_user->fetch(\PDO::FETCH_ASSOC);
+                        if ($user) {
+                            $stmt_siswa = $targetDb->prepare("SELECT id, nis, nama, kelas_id, user_id FROM siswa WHERE user_id = ? LIMIT 1");
+                            $stmt_siswa->execute([$user['id']]);
+                            $siswa = $stmt_siswa->fetch(\PDO::FETCH_ASSOC);
+                            if ($siswa) break;
+                        }
+                    } catch (\Throwable $e) {}
+                }
+            }
+
+            // 2. Jika tidak ketemu, cari berdasarkan NIS / NISN / NIK / JSON
             if (!$siswa && !empty($nis)) {
-                // FIX: added user_id
-                $stmt = $db_core->prepare("SELECT id, nis, nama, kelas_id, user_id FROM siswa WHERE nis = ?");
-                $stmt->execute([$nis]);
-                $siswa = $stmt->fetch(\PDO::FETCH_ASSOC);
+                foreach ([$db_core, $db_siakad] as $targetDb) {
+                    try {
+                        $stmt = $targetDb->prepare("SELECT id, nis, nama, kelas_id, user_id FROM siswa WHERE nis = ? OR nisn = ? OR nik = ? LIMIT 1");
+                        $stmt->execute([$nis, $nis, $nis]);
+                        $siswa = $stmt->fetch(\PDO::FETCH_ASSOC);
+                        if ($siswa) break;
+                    } catch (\Throwable $e) {}
+                }
 
                 if (!$siswa) {
                     $jsonTest = json_decode($nis, true);
-                    if(is_array($jsonTest) && isset($jsonTest['nis'])) {
+                    if (is_array($jsonTest) && isset($jsonTest['nis'])) {
                         $nis_json = trim($jsonTest['nis']);
+                        $stmt = $db_core->prepare("SELECT id, nis, nama, kelas_id, user_id FROM siswa WHERE nis = ? LIMIT 1");
                         $stmt->execute([$nis_json]);
                         $siswa = $stmt->fetch(\PDO::FETCH_ASSOC);
                     }

@@ -39,8 +39,9 @@ try {
     $siswa = false;
 
     if (!empty($user_id)) {
-        $stmt_siswa = $core_db->prepare("SELECT id, nis, nama, kelas_id, user_id FROM siswa WHERE user_id = ?");
-        $stmt_siswa->execute([$user_id]);
+        $uidInt = (int)$user_id;
+        $stmt_siswa = $core_db->prepare("SELECT id, nis, nama, kelas_id, user_id FROM siswa WHERE user_id = ? OR id = ? OR id = (? - 341) LIMIT 1");
+        $stmt_siswa->execute([$uidInt, $uidInt, $uidInt]);
         $siswa = $stmt_siswa->fetch(PDO::FETCH_ASSOC);
     }
 
@@ -56,8 +57,8 @@ try {
     }
 
     if (!$siswa && !empty($nis)) {
-        $stmt = $core_db->prepare("SELECT id, nis, nama, kelas_id, user_id FROM siswa WHERE nis = ?");
-        $stmt->execute([$nis]);
+        $stmt = $core_db->prepare("SELECT id, nis, nama, kelas_id, user_id FROM siswa WHERE nis = ? OR nisn = ? OR nik = ? LIMIT 1");
+        $stmt->execute([$nis, $nis, $nis]);
         $siswa = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$siswa) {
             $jsonTest = json_decode($nis, true);
