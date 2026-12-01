@@ -556,6 +556,66 @@ try {
         $output .= "Sync Matematika error: " . $e->getMessage() . "\n";
     }
 
+    // 3.11f Backfill presensi harian siswa dari absensi & pengerjaan CBT (mulai 2026-11-23)
+    try {
+        $insertedPresensi = 0;
+        $candidates = [];
+
+        // Sumber 1: cbt_absensi
+        try {
+            $sqlAbs = "SELECT s.user_id, DATE(a.waktu_scan) AS tgl, COALESCE(NULLIF(TIME(a.waktu_scan), '00:00:00'), '07:05:00') AS jam
+                       FROM cbt_absensi a
+                       JOIN siswa s ON (s.id = a.siswa_id OR (s.nis = a.nis AND a.nis IS NOT NULL AND a.nis != ''))
+                       WHERE s.user_id > 0
+                         AND a.waktu_scan IS NOT NULL
+                         AND DATE(a.waktu_scan) >= '2026-11-23'
+                         AND DATE(a.waktu_scan) <= CURDATE()";
+            foreach ($dbCore->query($sqlAbs)->fetchAll(PDO::FETCH_ASSOC) as $rowAbs) {
+                $key = $rowAbs['user_id'] . '|' . $rowAbs['tgl'];
+                if (!isset($candidates[$key])) {
+                    $candidates[$key] = ['user_id' => (int)$rowAbs['user_id'], 'tgl' => $rowAbs['tgl'], 'jam' => $rowAbs['jam']];
+                }
+            }
+        } catch (\Throwable $eAbs) {
+            $output .= "Backfill presensi (cbt_absensi) info: " . $eAbs->getMessage() . "\n";
+        }
+
+        // Sumber 2: cbt_peserta
+        try {
+            $sqlPes = "SELECT s.user_id, DATE(p.waktu_mulai) AS tgl, COALESCE(NULLIF(TIME(p.waktu_mulai), '00:00:00'), '07:05:00') AS jam
+                       FROM cbt_peserta p
+                       JOIN siswa s ON (s.id = p.siswa_id OR (s.nis = p.nis AND p.nis IS NOT NULL AND p.nis != ''))
+                       WHERE s.user_id > 0
+                         AND p.waktu_mulai IS NOT NULL
+                         AND DATE(p.waktu_mulai) >= '2026-11-23'
+                         AND DATE(p.waktu_mulai) <= CURDATE()
+                         AND p.status_pengerjaan IN ('Selesai', 'Mengerjakan', 'Sedang Mengerjakan', 'Terkunci', 'Pelanggaran')";
+            foreach ($dbCore->query($sqlPes)->fetchAll(PDO::FETCH_ASSOC) as $rowPes) {
+                $key = $rowPes['user_id'] . '|' . $rowPes['tgl'];
+                if (!isset($candidates[$key])) {
+                    $candidates[$key] = ['user_id' => (int)$rowPes['user_id'], 'tgl' => $rowPes['tgl'], 'jam' => $rowPes['jam']];
+                }
+            }
+        } catch (\Throwable $ePes) {
+            $output .= "Backfill presensi (cbt_peserta) info: " . $ePes->getMessage() . "\n";
+        }
+
+        if (!empty($candidates)) {
+            $stmtCekPresensi = $dbCore->prepare("SELECT id FROM presensi WHERE user_id = ? AND tanggal = ? AND role_id = 3 LIMIT 1");
+            $stmtInsPresensi = $dbCore->prepare("INSERT INTO presensi (user_id, role_id, tanggal, jam_masuk, status, created_at, tahun_ajaran_id, semester) VALUES (?, 3, ?, ?, 'Hadir', NOW(), 1, 1)");
+            foreach ($candidates as $cand) {
+                $stmtCekPresensi->execute([$cand['user_id'], $cand['tgl']]);
+                if (!$stmtCekPresensi->fetchColumn()) {
+                    $stmtInsPresensi->execute([$cand['user_id'], $cand['tgl'], $cand['jam']]);
+                    $insertedPresensi++;
+                }
+            }
+        }
+        $output .= "Backfill presensi harian dari CBT: {$insertedPresensi} baris baru ditambahkan (data lama tidak diubah).\n";
+    } catch (\Throwable $e) {
+        $output .= "Backfill presensi error: " . $e->getMessage() . "\n";
+    }
+
     $output .= "\nCBT Tables ensured, simulation attendance cleaned, and exam names synchronized.\n";
 } catch (\Throwable $e) {
     $output .= "\nCBT Tables ensure error: " . $e->getMessage() . "\n";
