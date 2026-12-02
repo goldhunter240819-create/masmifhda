@@ -7856,10 +7856,12 @@ class CbtController {
             exit;
         }
 
-        $todayDate = date('Y-m-d');
+        $reqTanggal = trim((string)($_POST['tanggal'] ?? ''));
+        $todayDate = (preg_match('/^\d{4}-\d{2}-\d{2}$/', $reqTanggal)) ? $reqTanggal : date('Y-m-d');
         $hariIndo = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-        $curHari = $hariIndo[date('w')];
+        $curHari = $hariIndo[(int)date('w', strtotime($todayDate))];
         $curTime = date('H:i');
+        $waktuScanVal = $todayDate . ' ' . date('H:i:s');
 
         if (empty($sesiLabel)) {
             $slotList = $db->query("SELECT * FROM cbt_jam_slot ORDER BY urutan ASC")->fetchAll(PDO::FETCH_ASSOC);
@@ -7926,7 +7928,7 @@ class CbtController {
         $stmtIns = $db->prepare("
             INSERT INTO cbt_pengawas_absensi 
                 (topik_id, jadwal_id, tanggal, hari, sesi_label, jam_slot, ruang_id, ruang_nama, guru_id, guru_nip, guru_nama, waktu_scan, metode_scan, status_kehadiran)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), ?, 'Hadir')
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Hadir')
         ");
         $stmtIns->execute([
             $topikId,
@@ -7940,6 +7942,7 @@ class CbtController {
             $guru['id'],
             $guru['nip'] ?: '-',
             $guru['nama'],
+            $waktuScanVal,
             $metode
         ]);
 

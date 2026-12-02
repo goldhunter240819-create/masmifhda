@@ -175,8 +175,12 @@ $active_menu = 'pengawas_scan';
                             </span>
                         </div>
 
-                        <!-- Session & Room Settings for this Scan -->
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 1rem;">
+                        <!-- Session, Date & Room Settings for this Scan -->
+                        <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 1rem;">
+                            <div>
+                                <label style="display: block; font-size: 0.78rem; font-weight: 800; color: #475569; margin-bottom: 4px;">Tanggal Presensi:</label>
+                                <input type="date" id="scanTanggal" value="<?= date('Y-m-d') ?>" style="width: 100%; padding: 8px 10px; border-radius: 10px; border: 1.5px solid #cbd5e1; font-weight: 700; font-size: 0.85rem; color: #0f172a; box-sizing: border-box;">
+                            </div>
                             <div>
                                 <label style="display: block; font-size: 0.78rem; font-weight: 800; color: #475569; margin-bottom: 4px;">Sesi Ujian:</label>
                                 <select id="scanSesi" style="width: 100%; padding: 8px 12px; border-radius: 10px; border: 1.5px solid #cbd5e1; font-weight: 700; font-size: 0.85rem; color: #0f172a;">
@@ -424,6 +428,7 @@ function submitPresensiAjax(kode, metode = 'BARCODE_GUN') {
             kode: kode,
             sesi_label: sesi,
             ruang_id: ruangId,
+            tanggal: (document.getElementById('scanTanggal')?.value || ''),
             metode: metode
         })
     })

@@ -306,8 +306,8 @@ foreach ($rekapList as $rk) {
                         <td style="text-align: center; font-size: 8pt; color: #047857; font-weight: bold;">
                             Hadir (Scan QR)
                         </td>
-                        <td style="height: 38px; vertical-align: bottom; padding-bottom: 4px;">
-                            <span style="font-size: 8pt; color: #555;"><?= $k + 1 ?>. </span>
+                        <td style="height: 44px; vertical-align: <?= ($k % 2 === 0) ? 'middle' : 'bottom' ?>; text-align: <?= ($k % 2 === 0) ? 'left' : 'right' ?>; padding: 4px 8px;">
+                            <span style="font-size: 8pt; color: #475569;"><?= $k + 1 ?>. ................</span>
                         </td>
                     </tr>
                 <?php endforeach; ?>
