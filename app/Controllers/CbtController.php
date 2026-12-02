@@ -4022,6 +4022,7 @@ class CbtController {
                     $remedialRow['waktu_mulai'] = $nowRem;
                 }
             }
+            $remVer = !empty($remedialRow['updated_at']) ? max(1, (int)strtotime($remedialRow['updated_at'])) : 1;
             $pesertaInfo = [
                 'id' => (int)$remedialRow['peserta_id'],
                 'remedial_id' => $remedial_id,
@@ -4032,6 +4033,8 @@ class CbtController {
                 'kelas_nama' => $remedialRow['kelas_nama'],
                 'waktu_mulai' => $remedialRow['waktu_mulai'],
                 'status_pengerjaan' => 'Mengerjakan',
+                'reset_count' => $remVer,
+                'violation_count' => 0,
                 'jawaban_json' => $remedialRow['jawaban_json']
             ];
         } elseif ($isCbtOnly || $roleId === 7) {
@@ -4165,11 +4168,15 @@ class CbtController {
             }
         }
 
-        // Hitung total pelanggaran kumulatif (tidak pernah ter-reset oleh reload atau buka ujian kembali)
+        // Hitung total pelanggaran kumulatif (untuk mode remedial/kosong, isolasi sesi pelanggaran tersendiri)
         $serverTotalViolations = (int)($pesertaInfo['violation_count'] ?? 0);
         $serverResetNow = (int)($pesertaInfo['reset_count'] ?? 0);
-        $serverSessionViolations = !empty($pesertaInfo['id']) ? (int)($_SESSION['cbt_sess_viol_' . (int)$pesertaInfo['id'] . '_r' . $serverResetNow] ?? 0) : 0;
-        if (!empty($pesertaInfo['id'])) {
+        if (!empty($pesertaInfo['remedial_id'])) {
+            $serverSessionViolations = (int)($_SESSION['cbt_sess_viol_rem_' . (int)$pesertaInfo['remedial_id'] . '_r' . $serverResetNow] ?? 0);
+        } else {
+            $serverSessionViolations = !empty($pesertaInfo['id']) ? (int)($_SESSION['cbt_sess_viol_' . (int)$pesertaInfo['id'] . '_r' . $serverResetNow] ?? 0) : 0;
+        }
+        if (!empty($pesertaInfo['id']) && empty($pesertaInfo['remedial_id'])) {
             try {
                 $hasLogT = $db->query("SHOW TABLES LIKE 'cbt_pelanggaran_log'")->fetchColumn();
                 if ($hasLogT) {
@@ -4256,7 +4263,15 @@ class CbtController {
                 $vRow = $stGetV->fetch(PDO::FETCH_ASSOC);
                 $newPesertaViol = (int)($vRow['violation_count'] ?? 0);
                 $curResetCnt = (int)($vRow['reset_count'] ?? 0);
-                $sessViolKey = 'cbt_sess_viol_' . $peserta_id . '_r' . $curResetCnt;
+                if ($remedial_id > 0) {
+                    $stRemUpd = $db->prepare("SELECT updated_at FROM cbt_remedial_peserta WHERE id = ? LIMIT 1");
+                    $stRemUpd->execute([$remedial_id]);
+                    $remUpdAt = $stRemUpd->fetchColumn();
+                    $remVerNow = !empty($remUpdAt) ? max(1, (int)strtotime((string)$remUpdAt)) : 1;
+                    $sessViolKey = 'cbt_sess_viol_rem_' . $remedial_id . '_r' . $remVerNow;
+                } else {
+                    $sessViolKey = 'cbt_sess_viol_' . $peserta_id . '_r' . $curResetCnt;
+                }
                 $_SESSION[$sessViolKey] = (int)($_SESSION[$sessViolKey] ?? 0) + 1;
 
                 $stInfo = $db->prepare("SELECT p.nama_siswa, p.kelas_nama, COALESCE(u.mapel_nama, u.nama_ujian, 'Ujian') as nama_ujian FROM cbt_peserta p LEFT JOIN cbt_ujian u ON u.id = p.ujian_id WHERE p.id = ? LIMIT 1");
