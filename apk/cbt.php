@@ -1895,31 +1895,31 @@ include 'header.php';
             </span>
         </div>
         <?php foreach ($remedialAktifList as $rem): ?>
-            <div class="ujian-card" style="border: 1.5px solid #fcd34d; background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%); margin-bottom: 14px;">
-                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px;">
+            <div style="margin: 0 16px 16px; padding: 16px; border-radius: 16px; border: 1.5px solid #fcd34d; background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%); box-shadow: 0 4px 14px rgba(245,158,11,0.12);">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 10px;">
                     <div>
-                        <span style="font-size: 0.65rem; font-weight: 800; background: #fef3c7; color: #b45309; padding: 2px 8px; border-radius: 6px; border: 1px solid #fde68a;">
+                        <span style="display: inline-block; font-size: 0.65rem; font-weight: 800; background: #fef3c7; color: #b45309; padding: 3px 9px; border-radius: 8px; border: 1px solid #fde68a;">
                             REMEDIAL • <?= (int)$rem['jumlah_soal_remedial'] ?> SOAL SALAH/PARSIAL
                         </span>
-                        <h4 style="margin: 6px 0 2px; font-size: 0.92rem; font-weight: 800; color: #0f172a;">
+                        <h4 style="margin: 8px 0 3px; font-size: 0.95rem; font-weight: 800; color: #0f172a; line-height: 1.3;">
                             <?= htmlspecialchars($rem['mapel_nama'] ?: $rem['nama_ujian']) ?>
                         </h4>
-                        <div style="font-size: 0.72rem; color: #64748b; font-weight: 600;">
+                        <div style="font-size: 0.74rem; color: #64748b; font-weight: 600;">
                             Nilai Awal: <b style="color:#dc2626;"><?= number_format((float)$rem['nilai_awal'], 1) ?></b> • Target KKM: <b><?= (int)$rem['kkm'] ?></b>
                         </div>
                     </div>
                 </div>
-                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; background: #ffffff; border: 1px solid #fde68a; border-radius: 10px; padding: 8px 10px; margin-bottom: 10px;">
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; background: #ffffff; border: 1px solid #fde68a; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;">
                     <div>
-                        <div style="font-size: 0.65rem; color: #64748b; font-weight: 600;">Durasi Remedial</div>
-                        <div style="font-size: 0.78rem; font-weight: 800; color: #1e293b;"><?= (int)$rem['durasi_menit'] ?> Menit</div>
+                        <div style="font-size: 0.66rem; color: #64748b; font-weight: 600;">Durasi Remedial</div>
+                        <div style="font-size: 0.8rem; font-weight: 800; color: #1e293b;"><?= (int)$rem['durasi_menit'] ?> Menit</div>
                     </div>
                     <div>
-                        <div style="font-size: 0.65rem; color: #64748b; font-weight: 600;">Soal Diujikan Ulang</div>
-                        <div style="font-size: 0.78rem; font-weight: 800; color: #b45309;"><?= (int)$rem['jumlah_soal_remedial'] ?> dari <?= (int)$rem['jumlah_soal_awal'] ?> Butir</div>
+                        <div style="font-size: 0.66rem; color: #64748b; font-weight: 600;">Soal Diujikan Ulang</div>
+                        <div style="font-size: 0.8rem; font-weight: 800; color: #b45309;"><?= (int)$rem['jumlah_soal_remedial'] ?> dari <?= (int)$rem['jumlah_soal_awal'] ?> Butir</div>
                     </div>
                 </div>
-                <a href="<?= $cbtKerjakanBaseRem ?>?ujian_id=<?= (int)$rem['ujian_id'] ?>&remedial_id=<?= (int)$rem['id'] ?>" class="btn-ujian" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #ffffff; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 7px;">
+                <a href="<?= $cbtKerjakanBaseRem ?>?ujian_id=<?= (int)$rem['ujian_id'] ?>&remedial_id=<?= (int)$rem['id'] ?>" style="width: 100%; box-sizing: border-box; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #ffffff; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 11px 14px; border-radius: 12px; font-weight: 800; font-size: 0.84rem; box-shadow: 0 3px 10px rgba(217,119,6,0.28);">
                     <i class="fa-solid fa-play"></i> <?= ($rem['status'] === 'Mengerjakan') ? 'Lanjutkan Remedial' : 'Mulai Remedial Sekarang' ?>
                 </a>
             </div>
