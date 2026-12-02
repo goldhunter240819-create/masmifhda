@@ -903,6 +903,11 @@ foreach ($ujianListRaw as $u) {
                         if ($todayDate < $otherGrid['tanggal']) {
                             $scheduleState = 'early';
                             $scheduleNotice = 'Jadwal: ' . date('d M Y', strtotime($otherGrid['tanggal'])) . $jamDisplay;
+                        } elseif (!$lockSchedule) {
+                            $scheduleState = 'open';
+                            $canTake = true;
+                            $u['is_susulan'] = true;
+                            $scheduleNotice = 'Mode Susulan Terbuka • Jadwal ' . date('d M Y', strtotime($otherGrid['tanggal'])) . ' terlewat';
                         } else {
                             $scheduleState = 'expired';
                             $scheduleNotice = 'Jadwal tanggal ' . date('d M Y', strtotime($otherGrid['tanggal'])) . ' telah terlewat';
@@ -911,6 +916,11 @@ foreach ($ujianListRaw as $u) {
                         if ($curDayIdx < $targetDayIdx) {
                             $scheduleState = 'early';
                             $scheduleNotice = 'Jadwal: Hari ' . $otherDayIndo . $jamDisplay;
+                        } elseif (!$lockSchedule) {
+                            $scheduleState = 'open';
+                            $canTake = true;
+                            $u['is_susulan'] = true;
+                            $scheduleNotice = 'Mode Susulan Terbuka • Jadwal Hari ' . $otherDayIndo . ' terlewat';
                         } else {
                             $scheduleState = 'expired';
                             $scheduleNotice = 'Jadwal Hari ' . $otherDayIndo . ' telah terlewat';
@@ -1005,6 +1015,9 @@ foreach ($allEvaluatedUjian as $u) {
         $ujianHariIni[] = $u;
     } elseif (!empty($u['is_hari_ini'])) {
         // Seluruh paket ujian yang dijadwalkan HARI INI dan belum selesai TETAP TAMPIL di "Paket Ujian Hari Ini"
+        $ujianHariIni[] = $u;
+    } elseif (!$lockSchedule && !empty($u['is_susulan']) && (int)($u['total_soal'] ?? 0) > 0) {
+        // Jika Mode Susulan aktif (Kunci Jadwal OFF), tampilkan juga ujian yang jadwalnya sudah terlewat
         $ujianHariIni[] = $u;
     } else {
         $ujianLainnya[] = $u;
