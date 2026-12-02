@@ -1895,32 +1895,37 @@ include 'header.php';
             </span>
         </div>
         <?php foreach ($remedialAktifList as $rem): ?>
-            <div style="margin: 0 16px 16px; padding: 16px; border-radius: 16px; border: 1.5px solid #fcd34d; background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%); box-shadow: 0 4px 14px rgba(245,158,11,0.12);">
+            <?php $isKosongMode = (($rem['mode'] ?? 'remedial') === 'kosong'); ?>
+            <div style="margin: 0 16px 16px; padding: 16px; border-radius: 16px; border: 1.5px solid <?= $isKosongMode ? '#5eead4' : '#fcd34d' ?>; background: <?= $isKosongMode ? 'linear-gradient(180deg, #f0fdfa 0%, #ffffff 100%)' : 'linear-gradient(180deg, #fffbeb 0%, #ffffff 100%)' ?>; box-shadow: 0 4px 14px <?= $isKosongMode ? 'rgba(13,148,136,0.12)' : 'rgba(245,158,11,0.12)' ?>;">
                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 10px;">
                     <div>
-                        <span style="display: inline-block; font-size: 0.65rem; font-weight: 800; background: #fef3c7; color: #b45309; padding: 3px 9px; border-radius: 8px; border: 1px solid #fde68a;">
-                            REMEDIAL • <?= (int)$rem['jumlah_soal_remedial'] ?> SOAL SALAH/PARSIAL
+                        <span style="display: inline-block; font-size: 0.65rem; font-weight: 800; background: <?= $isKosongMode ? '#ccfbf1' : '#fef3c7' ?>; color: <?= $isKosongMode ? '#0f766e' : '#b45309' ?>; padding: 3px 9px; border-radius: 8px; border: 1px solid <?= $isKosongMode ? '#99f6e4' : '#fde68a' ?>;">
+                            <?= $isKosongMode ? ('LENGKAPI SOAL KOSONG • ' . (int)$rem['jumlah_soal_remedial'] . ' BUTIR') : ('REMEDIAL • ' . (int)$rem['jumlah_soal_remedial'] . ' SOAL SALAH/PARSIAL') ?>
                         </span>
                         <h4 style="margin: 8px 0 3px; font-size: 0.95rem; font-weight: 800; color: #0f172a; line-height: 1.3;">
                             <?= htmlspecialchars($rem['mapel_nama'] ?: $rem['nama_ujian']) ?>
                         </h4>
                         <div style="font-size: 0.74rem; color: #64748b; font-weight: 600;">
-                            Nilai Awal: <b style="color:#dc2626;"><?= number_format((float)$rem['nilai_awal'], 1) ?></b> • Target KKM: <b><?= (int)$rem['kkm'] ?></b>
+                            <?php if ($isKosongMode): ?>
+                                Nilai Saat Ini: <b><?= number_format((float)$rem['nilai_awal'], 1) ?></b> • Melengkapi soal yang belum terkirim
+                            <?php else: ?>
+                                Nilai Awal: <b style="color:#dc2626;"><?= number_format((float)$rem['nilai_awal'], 1) ?></b> • Target KKM: <b><?= (int)$rem['kkm'] ?></b>
+                            <?php endif; ?>
                         </div>
                     </div>
                 </div>
-                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; background: #ffffff; border: 1px solid #fde68a; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;">
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; background: #ffffff; border: 1px solid <?= $isKosongMode ? '#99f6e4' : '#fde68a' ?>; border-radius: 12px; padding: 10px 12px; margin-bottom: 12px;">
                     <div>
-                        <div style="font-size: 0.66rem; color: #64748b; font-weight: 600;">Durasi Remedial</div>
+                        <div style="font-size: 0.66rem; color: #64748b; font-weight: 600;"><?= $isKosongMode ? 'Durasi Lengkapi' : 'Durasi Remedial' ?></div>
                         <div style="font-size: 0.8rem; font-weight: 800; color: #1e293b;"><?= (int)$rem['durasi_menit'] ?> Menit</div>
                     </div>
                     <div>
-                        <div style="font-size: 0.66rem; color: #64748b; font-weight: 600;">Soal Diujikan Ulang</div>
-                        <div style="font-size: 0.8rem; font-weight: 800; color: #b45309;"><?= (int)$rem['jumlah_soal_remedial'] ?> dari <?= (int)$rem['jumlah_soal_awal'] ?> Butir</div>
+                        <div style="font-size: 0.66rem; color: #64748b; font-weight: 600;"><?= $isKosongMode ? 'Soal Belum Terjawab' : 'Soal Diujikan Ulang' ?></div>
+                        <div style="font-size: 0.8rem; font-weight: 800; color: <?= $isKosongMode ? '#0f766e' : '#b45309' ?>;"><?= (int)$rem['jumlah_soal_remedial'] ?> dari <?= (int)$rem['jumlah_soal_awal'] ?> Butir</div>
                     </div>
                 </div>
-                <a href="<?= $cbtKerjakanBaseRem ?>?ujian_id=<?= (int)$rem['ujian_id'] ?>&remedial_id=<?= (int)$rem['id'] ?>" style="width: 100%; box-sizing: border-box; background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #ffffff; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 11px 14px; border-radius: 12px; font-weight: 800; font-size: 0.84rem; box-shadow: 0 3px 10px rgba(217,119,6,0.28);">
-                    <i class="fa-solid fa-play"></i> <?= ($rem['status'] === 'Mengerjakan') ? 'Lanjutkan Remedial' : 'Mulai Remedial Sekarang' ?>
+                <a href="<?= $cbtKerjakanBaseRem ?>?ujian_id=<?= (int)$rem['ujian_id'] ?>&remedial_id=<?= (int)$rem['id'] ?>" style="width: 100%; box-sizing: border-box; background: <?= $isKosongMode ? 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)' : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' ?>; color: #ffffff; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 11px 14px; border-radius: 12px; font-weight: 800; font-size: 0.84rem; box-shadow: 0 3px 10px <?= $isKosongMode ? 'rgba(13,148,136,0.28)' : 'rgba(217,119,6,0.28)' ?>;">
+                    <i class="fa-solid fa-play"></i> <?= $isKosongMode ? (($rem['status'] === 'Mengerjakan') ? 'Lanjutkan Soal Kosong' : 'Lengkapi Soal Kosong') : (($rem['status'] === 'Mengerjakan') ? 'Lanjutkan Remedial' : 'Mulai Remedial Sekarang') ?>
                 </a>
             </div>
         <?php endforeach; ?>

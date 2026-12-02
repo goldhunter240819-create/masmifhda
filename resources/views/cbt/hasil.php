@@ -199,7 +199,10 @@ $active_menu = 'hasil';
                         </span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                        <button type="button" onclick="bukaModalRemedial()" class="e-btn" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #ffffff; border: none; padding: 6px 14px; font-size: 0.78rem; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 8px rgba(245,158,11,0.28); cursor: pointer;" title="Jadwalkan Remedial untuk Siswa di bawah KKM (Hanya Soal Salah, Kosong & Parsial)">
+                        <button type="button" onclick="bukaModalRemedial(0, '', 'kosong')" class="e-btn" style="background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%); color: #ffffff; border: none; padding: 6px 14px; font-size: 0.78rem; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 8px rgba(13,148,136,0.28); cursor: pointer;" title="Buka Hanya Soal yang Masih Kosong (Tanpa Cap KKM)">
+                            <i data-lucide="file-plus-2" style="width: 14px; height: 14px;"></i> Buka Soal Kosong
+                        </button>
+                        <button type="button" onclick="bukaModalRemedial(0, '', 'remedial')" class="e-btn" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #ffffff; border: none; padding: 6px 14px; font-size: 0.78rem; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 8px rgba(245,158,11,0.28); cursor: pointer;" title="Jadwalkan Remedial untuk Siswa di bawah KKM (Hanya Soal Salah, Kosong & Parsial)">
                             <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i> Buka Remedial (&lt; KKM)
                         </button>
                         <button type="button" onclick="bukaModalReopenSemuaHasil()" class="e-btn" style="background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%); color: #ffffff; border: none; padding: 6px 14px; font-size: 0.78rem; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 8px rgba(2,132,199,0.25); cursor: pointer;" title="Buka Ujian untuk Seluruh Siswa Selesai / Terkunci">
@@ -325,11 +328,23 @@ $active_menu = 'hasil';
                                         <?php endif; ?>
                                     </td>
                                     <td>
-                                        <?php $remInfo = ($remedialMap ?? [])[(int)($p['id'] ?? 0)] ?? null; ?>
+                                        <?php
+                                        $remInfo = ($remedialMap ?? [])[(int)($p['id'] ?? 0)] ?? null;
+                                        $kosInfo = ($kosongMap ?? [])[(int)($p['id'] ?? 0)] ?? null;
+                                        ?>
                                         <?php if ($isSelesai): ?>
                                         <span style="font-size: 0.75rem; font-weight: 800; padding: 3px 10px; border-radius: 6px; <?php echo $isTuntas ? 'background:#dcfce7;color:#15803d;' : 'background:#fee2e2;color:#b91c1c;'; ?>">
                                             <?php echo $isTuntas ? 'Tuntas' : 'Remedial'; ?>
                                         </span>
+                                        <?php if ($kosInfo): ?>
+                                            <div style="margin-top:4px; font-size:0.7rem; font-weight:800; color:#0f766e; background:#ccfbf1; padding:2px 7px; border-radius:5px; display:inline-block;">
+                                                <?php if ($kosInfo['status'] === 'Selesai'): ?>
+                                                    Kosong Dilengkapi (<?php echo (int)$kosInfo['jumlah_soal_remedial']; ?> soal)
+                                                <?php else: ?>
+                                                    Lengkapi Kosong: <?php echo htmlspecialchars($kosInfo['status']); ?> (<?php echo (int)$kosInfo['jumlah_soal_remedial']; ?> soal)
+                                                <?php endif; ?>
+                                            </div>
+                                        <?php endif; ?>
                                         <?php if ($remInfo): ?>
                                             <?php if ($remInfo['status'] === 'Selesai'): ?>
                                                 <div style="margin-top:4px; font-size:0.7rem; font-weight:800; color:#4338ca; background:#e0e7ff; padding:2px 7px; border-radius:5px; display:inline-block;">
@@ -362,6 +377,15 @@ $active_menu = 'hasil';
                                     <td style="text-align: right; white-space: nowrap;">
                                         <?php if ($isSelesai || in_array($p['status_pengerjaan'] ?? '', ['Sedang Mengerjakan', 'Mengerjakan', 'Terkunci', 'Pelanggaran'])): ?>
                                             <div style="display:inline-flex; gap:5px; align-items:center; justify-content:flex-end;">
+                                            <?php if ($isSelesai && $tidakJawab > 0 && empty($kosInfo)): ?>
+                                                <button type="button" class="e-btn" style="background: #0d9488; color: white; border: none; font-size: 0.74rem; font-weight: 800; padding: 6px 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Buka Hanya Soal yang Masih Kosong" onclick="bukaModalRemedial(<?php echo (int)($p['id'] ?? 0); ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>', 'kosong')">
+                                                    <i data-lucide="file-plus-2" style="width: 12px; height: 12px;"></i> Kosong (<?php echo $tidakJawab; ?>)
+                                                </button>
+                                            <?php elseif (!empty($kosInfo) && $kosInfo['status'] !== 'Selesai'): ?>
+                                                <button type="button" class="e-btn" style="background: #ccfbf1; color: #0f766e; border: 1px solid #99f6e4; font-size: 0.72rem; font-weight: 800; padding: 5px 9px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Hapus Sesi Lengkapi Soal Kosong" onclick="hapusRemedial(<?php echo (int)$kosInfo['id']; ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>')">
+                                                    <i data-lucide="x" style="width: 12px; height: 12px;"></i> Kosong
+                                                </button>
+                                            <?php endif; ?>
                                             <?php if ($isSelesai && !$isTuntas && empty($remInfo)): ?>
                                                 <button type="button" class="e-btn" style="background: #f59e0b; color: white; border: none; font-size: 0.74rem; font-weight: 800; padding: 6px 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Buka Remedial (Hanya Soal Salah & Parsial)" onclick="bukaRemedialSatu(<?php echo (int)($p['id'] ?? 0); ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>')">
                                                     <i data-lucide="refresh-cw" style="width: 12px; height: 12px;"></i> Remedial
@@ -838,13 +862,44 @@ function showAllHasil() {
     applyFilterAjax(false);
 }
 
-function bukaModalRemedial(pesertaId = 0, namaSiswa = '') {
+function bukaModalRemedial(pesertaId = 0, namaSiswa = '', mode = 'remedial') {
     document.getElementById('remPesertaId').value = pesertaId || 0;
+    document.getElementById('remModeInput').value = mode || 'remedial';
+    const isKosong = (mode === 'kosong');
+    const hdr = document.getElementById('remModalHeader');
+    const titleEl = document.getElementById('remModalTitle');
     const lbl = document.getElementById('remTargetLabel');
-    if (pesertaId > 0) {
-        lbl.textContent = 'Target: ' + namaSiswa + ' (1 Siswa)';
+    const infoBox = document.getElementById('remInfoRules');
+    const capWrap = document.getElementById('remCapKkmWrap');
+    const durInput = document.getElementById('remDurasiMenit');
+    const submitBtn = document.getElementById('btnSubmitRemedial');
+
+    if (isKosong) {
+        hdr.style.background = 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)';
+        titleEl.textContent = 'Buka Soal Kosong (Lengkapi Jawaban)';
+        lbl.style.background = '#f0fdfa';
+        lbl.style.borderColor = '#99f6e4';
+        lbl.textContent = pesertaId > 0
+            ? ('Target: ' + namaSiswa + ' (1 Siswa)')
+            : 'Target: Semua siswa selesai yang masih memiliki soal kosong (> 0 Kosong) sesuai filter.';
+        infoBox.innerHTML = '<strong>Aturan Lengkapi Soal Kosong:</strong><ul style="margin: 6px 0 0 18px; padding: 0;"><li>Siswa <strong>hanya mengerjakan butir soal yang masih kosong</strong> (jawaban sebelumnya aman di server).</li><li>Setelah submit, jawaban digabung dan <strong>nilai asli dihitung ulang murni tanpa batas KKM</strong>.</li></ul>';
+        capWrap.style.display = 'none';
+        durInput.value = '30';
+        submitBtn.style.background = 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)';
+        submitBtn.textContent = 'Buka Soal Kosong';
     } else {
-        lbl.textContent = 'Target: Semua siswa selesai di bawah KKM sesuai filter saat ini.';
+        hdr.style.background = 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)';
+        titleEl.textContent = 'Buka Sesi Remedial';
+        lbl.style.background = '#fffbeb';
+        lbl.style.borderColor = '#fde68a';
+        lbl.textContent = pesertaId > 0
+            ? ('Target: ' + namaSiswa + ' (1 Siswa)')
+            : 'Target: Semua siswa selesai di bawah KKM sesuai filter saat ini.';
+        infoBox.innerHTML = '<strong>Aturan Remedial Otomatis:</strong><ul style="margin: 6px 0 0 18px; padding: 0;"><li>Siswa <strong>hanya mengerjakan ulang soal yang salah, kosong, atau skor parsial</strong> (Benar/Salah, PG Kompleks, Menjodohkan yang belum 100% benar).</li><li><strong>Nilai SAS asli tetap aman</strong> tersimpan dan tidak tertimpa.</li></ul>';
+        capWrap.style.display = 'flex';
+        durInput.value = '45';
+        submitBtn.style.background = 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)';
+        submitBtn.textContent = 'Jadwalkan Remedial';
     }
     const modal = document.getElementById('modalBukaRemedial');
     modal.style.display = 'flex';
@@ -856,7 +911,7 @@ function tutupModalRemedial() {
 }
 
 function bukaRemedialSatu(pesertaId, namaSiswa) {
-    bukaModalRemedial(pesertaId, namaSiswa);
+    bukaModalRemedial(pesertaId, namaSiswa, 'remedial');
 }
 
 function submitBukaRemedial() {
@@ -867,6 +922,7 @@ function submitBukaRemedial() {
 
     const fd = new FormData();
     fd.append('peserta_id', document.getElementById('remPesertaId').value || '0');
+    fd.append('mode', document.getElementById('remModeInput').value || 'remedial');
     fd.append('durasi_menit', document.getElementById('remDurasiMenit').value || '45');
     fd.append('cap_kkm', document.getElementById('remCapKkm').checked ? '1' : '0');
     fd.append('topik_id', document.querySelector('select[name="topik_id"]')?.value || '0');
@@ -913,17 +969,18 @@ function hapusRemedial(remedialId, namaSiswa) {
 <!-- Modal Buka Remedial (Khusus Soal Salah & Parsial) -->
 <div id="modalBukaRemedial" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.65); backdrop-filter: blur(4px); z-index: 99999; align-items: center; justify-content: center; padding: 1rem;">
     <div style="background: #ffffff; border-radius: 20px; width: 100%; max-width: 480px; overflow: hidden; box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);">
-        <div style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); padding: 1.25rem 1.5rem; color: #ffffff; display: flex; justify-content: space-between; align-items: center;">
+        <div id="remModalHeader" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); padding: 1.25rem 1.5rem; color: #ffffff; display: flex; justify-content: space-between; align-items: center;">
             <div style="display: flex; align-items: center; gap: 10px;">
                 <i data-lucide="refresh-cw" style="width: 22px; height: 22px;"></i>
-                <h3 style="margin: 0; font-size: 1.08rem; font-weight: 800;">Buka Sesi Remedial</h3>
+                <h3 id="remModalTitle" style="margin: 0; font-size: 1.08rem; font-weight: 800;">Buka Sesi Remedial</h3>
             </div>
             <button type="button" onclick="tutupModalRemedial()" style="background: rgba(255,255,255,0.2); border: none; color: #fff; width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-weight: 900;">✕</button>
         </div>
         <div style="padding: 1.5rem;">
             <input type="hidden" id="remPesertaId" value="0">
+            <input type="hidden" id="remModeInput" value="remedial">
             <div id="remTargetLabel" style="font-size: 0.84rem; font-weight: 800; color: #0f172a; margin-bottom: 12px; padding: 10px 12px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px;"></div>
-            <div style="font-size: 0.78rem; color: #475569; line-height: 1.55; margin-bottom: 14px; background: #f8fafc; padding: 10px 12px; border-radius: 10px; border: 1px solid #e2e8f0;">
+            <div id="remInfoRules" style="font-size: 0.78rem; color: #475569; line-height: 1.55; margin-bottom: 14px; background: #f8fafc; padding: 10px 12px; border-radius: 10px; border: 1px solid #e2e8f0;">
                 <strong>Aturan Remedial Otomatis:</strong>
                 <ul style="margin: 6px 0 0 18px; padding: 0;">
                     <li>Siswa <strong>hanya mengerjakan ulang soal yang salah, kosong, atau skor parsial</strong> (Benar/Salah, PG Kompleks, Menjodohkan yang belum 100% benar).</li>
@@ -931,10 +988,10 @@ function hapusRemedial(remedialId, namaSiswa) {
                 </ul>
             </div>
             <div style="margin-bottom: 12px;">
-                <label style="display: block; font-size: 0.78rem; font-weight: 800; color: #334155; margin-bottom: 5px;">Durasi Remedial (Menit)</label>
+                <label style="display: block; font-size: 0.78rem; font-weight: 800; color: #334155; margin-bottom: 5px;">Durasi (Menit)</label>
                 <input type="number" id="remDurasiMenit" value="45" min="10" max="180" style="width: 100%; padding: 9px 12px; border: 1.5px solid #cbd5e1; border-radius: 10px; font-size: 0.88rem; font-weight: 700;">
             </div>
-            <label style="display: flex; align-items: center; gap: 8px; font-size: 0.8rem; font-weight: 700; color: #1e293b; cursor: pointer; margin-bottom: 16px;">
+            <label id="remCapKkmWrap" style="display: flex; align-items: center; gap: 8px; font-size: 0.8rem; font-weight: 700; color: #1e293b; cursor: pointer; margin-bottom: 16px;">
                 <input type="checkbox" id="remCapKkm" checked style="width: 16px; height: 16px; accent-color: #d97706;">
                 Batasi nilai akhir remedial maksimal sebesar KKM
             </label>
