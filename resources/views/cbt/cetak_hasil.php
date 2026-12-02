@@ -601,20 +601,22 @@ $activeSortLabel = $sortLabels[$sort ?? 'nilai_desc'] ?? 'Nilai Tertinggi';
         <thead>
             <tr>
                 <th style="width: 4%;">No</th>
-                <th style="width: 14%;">No Peserta / NIS</th>
-                <th style="width: 28%;">Nama Lengkap Siswa</th>
-                <th style="width: 12%;">Kelas</th>
-                <th style="width: 7%;">Benar</th>
-                <th style="width: 7%;">Salah</th>
-                <th style="width: 7%;">Kosong</th>
-                <th style="width: 9%;">Nilai Akhir</th>
-                <th style="width: 12%;">Ketuntasan</th>
+                <th style="width: 13%;">No Peserta / NIS</th>
+                <th style="width: 24%;">Nama Lengkap Siswa</th>
+                <th style="width: 11%;">Kelas</th>
+                <th style="width: 6%;">Benar</th>
+                <th style="width: 6%;">Salah</th>
+                <th style="width: 6%;">Kosong</th>
+                <th style="width: 7%;">Nilai Awal</th>
+                <th style="width: 7%;">Remedial</th>
+                <th style="width: 7%;">Nilai Akhir</th>
+                <th style="width: 9%;">Ketuntasan</th>
             </tr>
         </thead>
         <tbody>
             <?php if (empty($pesertaList)): ?>
                 <tr>
-                    <td colspan="9" class="center-col" style="padding: 20px; color: #64748b; font-style: italic;">
+                    <td colspan="11" class="center-col" style="padding: 20px; color: #64748b; font-style: italic;">
                         Tidak ada data hasil ujian yang sesuai dengan kriteria filter.
                     </td>
                 </tr>
@@ -623,8 +625,12 @@ $activeSortLabel = $sortLabels[$sort ?? 'nilai_desc'] ?? 'Nilai Tertinggi';
                     <?php
                     $isSelesai = ($p['status_pengerjaan'] === 'Selesai');
                     $isTerkunci = in_array($p['status_pengerjaan'] ?? '', ['Terkunci', 'Pelanggaran']);
-                    $nilai = (float)($p['nilai_akhir'] ?? 0);
-                    $isTuntas = ($nilai >= $kkmNilai);
+                    $nilaiAwal = (float)($p['nilai_akhir'] ?? 0);
+                    $remInfo = ($remedialMap ?? [])[(int)($p['id'] ?? 0)] ?? null;
+                    $hasRemSelesai = ($remInfo && ($remInfo['status'] ?? '') === 'Selesai');
+                    $nilaiRemedial = $hasRemSelesai ? (float)($remInfo['nilai_akhir'] ?? 0) : null;
+                    $nilaiFinal = $hasRemSelesai ? $nilaiRemedial : $nilaiAwal;
+                    $isTuntas = ($nilaiFinal >= $kkmNilai);
                     $isKJ = (stripos($p['kelas_nama'] ?? '', 'Jauh') !== false || stripos($p['nama_siswa'] ?? '', 'Kelas Jauh') !== false);
 
                     $benar = (int)($p['jumlah_benar'] ?? 0);
@@ -651,14 +657,26 @@ $activeSortLabel = $sortLabels[$sort ?? 'nilai_desc'] ?? 'Nilai Tertinggi';
                         <td class="center-col" style="color: #15803d; font-weight: 700;"><?= $isSelesai ? $benar : '-' ?></td>
                         <td class="center-col" style="color: #b91c1c; font-weight: 700;"><?= $isSelesai ? $salah : '-' ?></td>
                         <td class="center-col" style="color: #64748b; font-weight: 700;"><?= $isSelesai ? $tidakJawab : '-' ?></td>
+                        <td class="center-col" style="font-weight: 700; color: #475569;">
+                            <?= $isSelesai ? number_format($nilaiAwal, 1) : '-' ?>
+                        </td>
+                        <td class="center-col" style="font-weight: 800; color: #0369a1;">
+                            <?= $hasRemSelesai ? number_format($nilaiRemedial, 1) : '-' ?>
+                        </td>
                         <td class="center-col" style="font-weight: 900; font-size: 0.88rem; color: <?= $isSelesai ? ($isTuntas ? '#15803d' : '#b91c1c') : '#64748b' ?>;">
-                            <?= number_format($nilai, 1) ?>
+                            <?= $isSelesai ? number_format($nilaiFinal, 1) : '-' ?>
                         </td>
                         <td class="center-col">
                             <?php if ($isSelesai): ?>
-                                <span class="badge-status-print <?= $isTuntas ? 'print-tuntas' : 'print-remedial' ?>">
-                                    <?= $isTuntas ? 'TUNTAS' : 'REMEDIAL' ?>
-                                </span>
+                                <?php if ($hasRemSelesai && $isTuntas): ?>
+                                    <span class="badge-status-print" style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd;">
+                                        TUNTAS (REM)
+                                    </span>
+                                <?php else: ?>
+                                    <span class="badge-status-print <?= $isTuntas ? 'print-tuntas' : 'print-remedial' ?>">
+                                        <?= $isTuntas ? 'TUNTAS' : 'REMEDIAL' ?>
+                                    </span>
+                                <?php endif; ?>
                             <?php elseif ($isTerkunci): ?>
                                 <span class="badge-status-print print-remedial">TERKUNCI</span>
                             <?php else: ?>

@@ -3251,6 +3251,22 @@ class CbtController {
         $stmtP->execute($params);
         $pesertaList = $stmtP->fetchAll(PDO::FETCH_ASSOC);
 
+        self::ensureRemedialTable($db);
+        $remedialMap = [];
+        try {
+            $pIdsPrint = array_values(array_filter(array_map(function($x) { return (int)($x['id'] ?? 0); }, $pesertaList)));
+            if (!empty($pIdsPrint)) {
+                foreach (array_chunk($pIdsPrint, 300) as $chk) {
+                    $ph = implode(',', array_fill(0, count($chk), '?'));
+                    $stRemP = $db->prepare("SELECT * FROM cbt_remedial_peserta WHERE peserta_id IN ($ph) AND (mode IS NULL OR mode = 'remedial')");
+                    $stRemP->execute($chk);
+                    foreach ($stRemP->fetchAll(PDO::FETCH_ASSOC) as $rRow) {
+                        $remedialMap[(int)$rRow['peserta_id']] = $rRow;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {}
+
         $kkmUjian = (int)($currentUjian['kkm'] ?? 75);
 
         $totalSelesai = 0;
@@ -3262,7 +3278,8 @@ class CbtController {
         foreach ($pesertaList as $p) {
             if ($p['status_pengerjaan'] === 'Selesai') {
                 $totalSelesai++;
-                $nilai = (float)$p['nilai_akhir'];
+                $remP = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
+                $nilai = ($remP && $remP['status'] === 'Selesai') ? (float)$remP['nilai_akhir'] : (float)$p['nilai_akhir'];
                 $totalNilai += $nilai;
                 if ($nilai > $maxScore) $maxScore = $nilai;
                 if ($nilai < $minScore) $minScore = $nilai;
