@@ -2520,6 +2520,8 @@ $router->add('POST', '/cbt/api/lock-back-spam', [\App\Controllers\CbtController:
 $router->add('POST', '/cbt/pengaturan/unlock-login', [\App\Controllers\CbtController::class, 'unlockLoginAkun']);
 $router->add('POST', '/cbt/kerjakan/submit', [\App\Controllers\CbtController::class, 'submitKerjakan']);
 $router->add('GET', '/cbt/kerjakan/selesai', [\App\Controllers\CbtController::class, 'selesaiKerjakan']);
+$router->add('POST', '/cbt/hasil/buka-remedial', [\App\Controllers\CbtController::class, 'ajaxBukaRemedial']);
+$router->add('POST', '/cbt/hasil/hapus-remedial', [\App\Controllers\CbtController::class, 'ajaxHapusRemedial']);
 
 $router->add('GET', '/tata-tertib', [\App\Controllers\CbtController::class, 'tataTertib']);
 $router->add('GET', '/konfirmasi-token', [\App\Controllers\CbtController::class, 'tokenUjian']);

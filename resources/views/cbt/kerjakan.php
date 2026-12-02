@@ -1452,6 +1452,7 @@ $alarmSoundUrl = base_url('assets/sounds/alarm-danger.mp3');
             <form method="POST" action="<?php echo base_url('cbt/kerjakan/submit'); ?>" id="formSubmitUjian">
                 <input type="hidden" name="ujian_id" value="<?php echo $ujianInfo['id']; ?>">
                 <input type="hidden" name="peserta_id" value="<?php echo $pesertaInfo['id'] ?? 0; ?>">
+                <input type="hidden" name="remedial_id" value="<?php echo (int)($ujianInfo['remedial_id'] ?? 0); ?>">
                 <input type="hidden" name="jawaban_payload" id="jawabanPayloadInput" value="">
 
                 <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;">
@@ -1751,6 +1752,7 @@ $alarmSoundUrl = base_url('assets/sounds/alarm-danger.mp3');
                     const formData = new FormData();
                     formData.append('ujian_id', ujianId);
                     formData.append('peserta_id', pesertaId);
+                    formData.append('remedial_id', <?= (int)($ujianInfo['remedial_id'] ?? 0) ?>);
                     formData.append('jawaban_payload', JSON.stringify(payload));
 
                     fetch('<?php echo base_url("cbt/kerjakan/simpan-jawaban"); ?>', {

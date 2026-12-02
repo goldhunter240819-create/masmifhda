@@ -2915,6 +2915,24 @@ class CbtController {
         $rataRata = $totalSelesai > 0 ? ($totalNilai / $totalSelesai) : 0;
         $persenTuntas = $totalSelesai > 0 ? round(($tuntasCount / $totalSelesai) * 100) : 0;
 
+        // Muat data remedial per peserta_id agar status & nilai remedial tampil langsung
+        self::ensureRemedialTable($db);
+        $remedialMap = [];
+        try {
+            $pIdsAll = array_values(array_filter(array_map(function($x) { return (int)($x['id'] ?? 0); }, $pesertaList)));
+            if (!empty($pIdsAll)) {
+                $chunks = array_chunk($pIdsAll, 300);
+                foreach ($chunks as $chk) {
+                    $ph = implode(',', array_fill(0, count($chk), '?'));
+                    $stRem = $db->prepare("SELECT * FROM cbt_remedial_peserta WHERE peserta_id IN ($ph)");
+                    $stRem->execute($chk);
+                    foreach ($stRem->fetchAll(PDO::FETCH_ASSOC) as $rRow) {
+                        $remedialMap[(int)$rRow['peserta_id']] = $rRow;
+                    }
+                }
+            }
+        } catch (\Throwable $e) {}
+
         $displayPesertaList = ($limit > 0 && count($pesertaList) > $limit) ? array_slice($pesertaList, 0, $limit) : $pesertaList;
 
         $isAjax = (!empty($_GET['ajax']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest'));
@@ -3018,10 +3036,26 @@ class CbtController {
                             <?php endif; ?>
                         </td>
                         <td>
+                            <?php $remInfo = $remedialMap[(int)($p['id'] ?? 0)] ?? null; ?>
                             <?php if ($isSelesai): ?>
                             <span style="font-size: 0.75rem; font-weight: 800; padding: 3px 10px; border-radius: 6px; <?php echo $isTuntas ? 'background:#dcfce7;color:#15803d;' : 'background:#fee2e2;color:#b91c1c;'; ?>">
                                 <?php echo $isTuntas ? 'Tuntas' : 'Remedial'; ?>
                             </span>
+                            <?php if ($remInfo): ?>
+                                <?php if ($remInfo['status'] === 'Selesai'): ?>
+                                    <div style="margin-top:4px; font-size:0.7rem; font-weight:800; color:#4338ca; background:#e0e7ff; padding:2px 7px; border-radius:5px; display:inline-block;">
+                                        Rem. Selesai: <?php echo number_format((float)$remInfo['nilai_akhir'], 1); ?> (<?php echo (int)$remInfo['jumlah_benar_remedial']; ?>/<?php echo (int)$remInfo['jumlah_soal_remedial']; ?>)
+                                    </div>
+                                <?php elseif ($remInfo['status'] === 'Mengerjakan'): ?>
+                                    <div style="margin-top:4px; font-size:0.7rem; font-weight:800; color:#0369a1; background:#e0f2fe; padding:2px 7px; border-radius:5px; display:inline-block;">
+                                        Rem. Mengerjakan (<?php echo (int)$remInfo['jumlah_soal_remedial']; ?> soal)
+                                    </div>
+                                <?php else: ?>
+                                    <div style="margin-top:4px; font-size:0.7rem; font-weight:800; color:#b45309; background:#fef3c7; padding:2px 7px; border-radius:5px; display:inline-block;">
+                                        Rem. Terjadwal (<?php echo (int)$remInfo['jumlah_soal_remedial']; ?> soal)
+                                    </div>
+                                <?php endif; ?>
+                            <?php endif; ?>
                             <?php elseif ($isSedangUjian): ?>
                             <span style="font-size: 0.72rem; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd;">
                                 <?php echo $hasScores ? 'Sedang Ujian' : 'Mengerjakan'; ?>
@@ -3038,9 +3072,20 @@ class CbtController {
                         </td>
                         <td style="text-align: right; white-space: nowrap;">
                             <?php if ($isSelesai || in_array($p['status_pengerjaan'] ?? '', ['Sedang Mengerjakan', 'Mengerjakan', 'Terkunci', 'Pelanggaran'])): ?>
-                                <button type="button" class="e-btn" style="background: #0ea5e9; color: white; border: none; font-size: 0.75rem; font-weight: 800; padding: 6px 14px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 2px 6px rgba(14,165,233,0.25); cursor: pointer;" title="Buka Sesi Ujian Kembali" onclick="bukaModalReopen(<?php echo (int)($p['id'] ?? 0); ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>', '<?php echo htmlspecialchars(addslashes($p['nama_ujian'] ?? 'Paket Ujian')); ?>')">
+                                <div style="display:inline-flex; gap:5px; align-items:center; justify-content:flex-end;">
+                                <?php if ($isSelesai && !$isTuntas && empty($remInfo)): ?>
+                                    <button type="button" class="e-btn" style="background: #f59e0b; color: white; border: none; font-size: 0.74rem; font-weight: 800; padding: 6px 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Buka Remedial (Hanya Soal Salah & Parsial)" onclick="bukaRemedialSatu(<?php echo (int)($p['id'] ?? 0); ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>')">
+                                        <i data-lucide="refresh-cw" style="width: 12px; height: 12px;"></i> Remedial
+                                    </button>
+                                <?php elseif (!empty($remInfo)): ?>
+                                    <button type="button" class="e-btn" style="background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; font-size: 0.72rem; font-weight: 800; padding: 5px 9px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Hapus/Reset Sesi Remedial" onclick="hapusRemedial(<?php echo (int)$remInfo['id']; ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>')">
+                                        <i data-lucide="trash-2" style="width: 12px; height: 12px;"></i>
+                                    </button>
+                                <?php endif; ?>
+                                <button type="button" class="e-btn" style="background: #0ea5e9; color: white; border: none; font-size: 0.75rem; font-weight: 800; padding: 6px 12px; border-radius: 8px; display: inline-flex; align-items: center; gap: 5px; box-shadow: 0 2px 6px rgba(14,165,233,0.25); cursor: pointer;" title="Buka Sesi Ujian Kembali" onclick="bukaModalReopen(<?php echo (int)($p['id'] ?? 0); ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>', '<?php echo htmlspecialchars(addslashes($p['nama_ujian'] ?? 'Paket Ujian')); ?>')">
                                     <i data-lucide="rotate-ccw" style="width: 13px; height: 13px;"></i> Buka Ujian
                                 </button>
+                                </div>
                             <?php else: ?>
                                 <span style="color: #cbd5e1; font-size: 0.8rem; font-weight: 700;">-</span>
                             <?php endif; ?>
@@ -3581,6 +3626,7 @@ class CbtController {
 
         $ujian_id = isset($_GET['ujian_id']) ? (int)$_GET['ujian_id'] : 0;
         $paket_id = isset($_GET['paket_id']) ? (int)$_GET['paket_id'] : 0;
+        $remedial_id = isset($_GET['remedial_id']) ? (int)$_GET['remedial_id'] : 0;
 
         // Jika dipanggil dari Bank Soal untuk pratinjau / simulasi pengerjaan siswa
         if ($ujian_id <= 0 && $paket_id > 0) {
@@ -3697,10 +3743,39 @@ class CbtController {
         $siswaSessionId = (int)($_SESSION['siswa_id'] ?? 0);
         $isCbtOnly = !empty($_SESSION['is_cbt_only']);
 
+        // Mode Remedial: Filter soal hanya yang salah/kosong/parsial & bypass jadwal reguler
+        $remedialRow = null;
+        if ($remedial_id > 0) {
+            self::ensureRemedialTable($db);
+            $stRem = $db->prepare("SELECT * FROM cbt_remedial_peserta WHERE id = ? AND ujian_id = ? LIMIT 1");
+            $stRem->execute([$remedial_id, $ujian_id]);
+            $remedialRow = $stRem->fetch(PDO::FETCH_ASSOC);
+            if (!$remedialRow) {
+                echo "<script>alert('Sesi remedial tidak ditemukan!'); window.location.href='" . (function_exists('base_url') ? base_url('apk/cbt.php') : '/apk/cbt.php') . "';</script>";
+                exit;
+            }
+            if ($remedialRow['status'] === 'Selesai') {
+                redirect("/cbt/kerjakan/selesai?peserta_id={$remedialRow['peserta_id']}&ujian_id={$ujian_id}&remedial_id={$remedial_id}");
+                exit;
+            }
+            $remSoalIds = json_decode((string)$remedialRow['soal_ids_json'], true) ?: [];
+            $remSoalIdMap = array_flip(array_map('intval', $remSoalIds));
+            $soalList = array_values(array_filter($soalList, function($sItem) use ($remSoalIdMap) {
+                return isset($remSoalIdMap[(int)$sItem['id']]);
+            }));
+            if (empty($soalList)) {
+                echo "<script>alert('Tidak ada butir soal remedial yang tersisa.'); window.location.href='" . (function_exists('base_url') ? base_url('apk/cbt.php') : '/apk/cbt.php') . "';</script>";
+                exit;
+            }
+            $ujianInfo['is_remedial'] = true;
+            $ujianInfo['remedial_id'] = $remedial_id;
+            $ujianInfo['durasi_menit'] = (int)($remedialRow['durasi_menit'] ?? 45);
+        }
+
         // Cek Kebijakan Kunci Jadwal (Schedule Window Guard) & Absensi
         // Jika peserta sudah memiliki sesi aktif ('Mengerjakan'/'Sedang Mengerjakan' dan waktu_selesai IS NULL),
-        // misalnya karena baru di-"Buka Ujian" oleh Admin, izinkan langsung melanjutkan tanpa terblokir jadwal/absen hari ini.
-        $isAlreadyActivePeserta = false;
+        // misalnya karena baru di-"Buka Ujian" oleh Admin, atau sedang mode Remedial, izinkan langsung melanjutkan.
+        $isAlreadyActivePeserta = ($remedialRow !== null);
         if ($roleId === 3 || $roleId === 7 || $isCbtOnly || $siswaSessionId > 0) {
             try {
                 if ($isCbtOnly || $roleId === 7) {
@@ -3889,7 +3964,28 @@ class CbtController {
 
         $pesertaInfo = null;
 
-        if ($isCbtOnly || $roleId === 7) {
+        if ($remedialRow !== null) {
+            if ($remedialRow['status'] === 'Terjadwal' || empty($remedialRow['waktu_mulai'])) {
+                $nowRem = date('Y-m-d H:i:s');
+                $db->prepare("UPDATE cbt_remedial_peserta SET status = 'Mengerjakan', waktu_mulai = COALESCE(waktu_mulai, ?) WHERE id = ?")
+                   ->execute([$nowRem, $remedial_id]);
+                if (empty($remedialRow['waktu_mulai'])) {
+                    $remedialRow['waktu_mulai'] = $nowRem;
+                }
+            }
+            $pesertaInfo = [
+                'id' => (int)$remedialRow['peserta_id'],
+                'remedial_id' => $remedial_id,
+                'ujian_id' => $ujian_id,
+                'siswa_id' => $remedialRow['siswa_id'],
+                'nis' => $remedialRow['nis'],
+                'nama_siswa' => $remedialRow['nama_siswa'],
+                'kelas_nama' => $remedialRow['kelas_nama'],
+                'waktu_mulai' => $remedialRow['waktu_mulai'],
+                'status_pengerjaan' => 'Mengerjakan',
+                'jawaban_json' => $remedialRow['jawaban_json']
+            ];
+        } elseif ($isCbtOnly || $roleId === 7) {
             // Siswa Khusus / Kelas Jauh (CBT Only)
             $stmtK = $db->prepare("SELECT * FROM cbt_peserta_khusus WHERE id = ? LIMIT 1");
             $stmtK->execute([$siswaSessionId]);
@@ -4385,20 +4481,30 @@ class CbtController {
 
         $ujian_id = isset($_POST['ujian_id']) ? (int)$_POST['ujian_id'] : 0;
         $peserta_id = isset($_POST['peserta_id']) ? (int)$_POST['peserta_id'] : 0;
+        $remedial_id = isset($_POST['remedial_id']) ? (int)$_POST['remedial_id'] : 0;
         $payloadRaw = $_POST['jawaban_payload'] ?? '';
 
-        if ($peserta_id <= 0 || empty($payloadRaw)) {
+        if (($peserta_id <= 0 && $remedial_id <= 0) || empty($payloadRaw)) {
             echo json_encode(['status' => 'error', 'message' => 'Invalid parameters']);
             exit;
         }
 
         try {
-            // Jangan pernah menimpa status 'Selesai' menjadi 'Mengerjakan' jika siswa sudah selesai!
-            $stmt = $db->prepare("UPDATE cbt_peserta 
-                                   SET jawaban_json = ?, 
-                                       status_pengerjaan = IF(status_pengerjaan = 'Selesai', 'Selesai', 'Mengerjakan') 
-                                   WHERE id = ? AND ujian_id = ? AND status_pengerjaan != 'Selesai'");
-            $stmt->execute([$payloadRaw, $peserta_id, $ujian_id]);
+            if ($remedial_id > 0) {
+                self::ensureRemedialTable($db);
+                $stmt = $db->prepare("UPDATE cbt_remedial_peserta
+                                       SET jawaban_json = ?,
+                                           status = IF(status = 'Selesai', 'Selesai', 'Mengerjakan')
+                                       WHERE id = ? AND ujian_id = ? AND status != 'Selesai'");
+                $stmt->execute([$payloadRaw, $remedial_id, $ujian_id]);
+            } else {
+                // Jangan pernah menimpa status 'Selesai' menjadi 'Mengerjakan' jika siswa sudah selesai!
+                $stmt = $db->prepare("UPDATE cbt_peserta 
+                                       SET jawaban_json = ?, 
+                                           status_pengerjaan = IF(status_pengerjaan = 'Selesai', 'Selesai', 'Mengerjakan') 
+                                       WHERE id = ? AND ujian_id = ? AND status_pengerjaan != 'Selesai'");
+                $stmt->execute([$payloadRaw, $peserta_id, $ujian_id]);
+            }
             echo json_encode(['status' => 'success', 'saved_at' => date('H:i:s')]);
         } catch (\Exception $e) {
             echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
@@ -4458,6 +4564,9 @@ class CbtController {
 
         $totalBobot = 0;
         $poinPerolehan = 0;
+        $perfectBobot = 0;
+        $perfectCount = 0;
+        $wrongSoalIds = [];
         $jumlahBenar = 0;
         $jumlahSalah = 0;
         $jumlahTidakJawab = 0;
@@ -4608,7 +4717,11 @@ class CbtController {
 
             if ($scoreRatio >= 0.9999) {
                 $jumlahBenar++;
+                $perfectCount++;
+                $perfectBobot += $bobot;
             } elseif ($scoreRatio > 0) {
+                // Untuk remedial: soal dengan skor parsial (Benar/Salah, PG Kompleks, Menjodohkan) tetap dianggap salah/belum sempurna
+                $wrongSoalIds[] = (int)$sId;
                 // Skor parsial (>= 50% masuk hitungan benar, < 50% masuk salah agar total butir tetap konsisten)
                 if ($scoreRatio >= 0.5) {
                     $jumlahBenar++;
@@ -4616,8 +4729,10 @@ class CbtController {
                     $jumlahSalah++;
                 }
             } elseif ($hasAnswer) {
+                $wrongSoalIds[] = (int)$sId;
                 $jumlahSalah++;
             } else {
+                $wrongSoalIds[] = (int)$sId;
                 $jumlahTidakJawab++;
             }
         }
@@ -4627,12 +4742,222 @@ class CbtController {
         return [
             'totalBobot' => $totalBobot,
             'poinPerolehan' => $poinPerolehan,
+            'perfectBobot' => $perfectBobot,
+            'perfectCount' => $perfectCount,
+            'wrongSoalIds' => $wrongSoalIds,
             'jumlahBenar' => $jumlahBenar,
             'jumlahSalah' => $jumlahSalah,
             'jumlahTidakJawab' => $jumlahTidakJawab,
             'nilaiAkhir' => $nilaiAkhir,
             'answers' => $flatAnswers
         ];
+    }
+
+    /**
+     * Pastikan tabel cbt_remedial_peserta tersedia
+     */
+    public static function ensureRemedialTable($db) {
+        static $ensured = false;
+        if ($ensured) return;
+        $ensured = true;
+        try {
+            $db->exec("CREATE TABLE IF NOT EXISTS cbt_remedial_peserta (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                ujian_id INT NOT NULL,
+                peserta_id INT NOT NULL,
+                siswa_id INT DEFAULT NULL,
+                nis VARCHAR(50) DEFAULT NULL,
+                nama_siswa VARCHAR(150) DEFAULT NULL,
+                kelas_nama VARCHAR(100) DEFAULT NULL,
+                soal_ids_json LONGTEXT NOT NULL,
+                jumlah_soal_awal INT DEFAULT 0,
+                jumlah_soal_remedial INT DEFAULT 0,
+                poin_awal_benar DECIMAL(8,2) DEFAULT 0,
+                total_bobot_ujian DECIMAL(8,2) DEFAULT 0,
+                nilai_awal DECIMAL(5,2) DEFAULT 0,
+                kkm INT DEFAULT 75,
+                cap_kkm TINYINT(1) DEFAULT 1,
+                durasi_menit INT DEFAULT 45,
+                status ENUM('Terjadwal','Mengerjakan','Selesai') DEFAULT 'Terjadwal',
+                waktu_mulai DATETIME DEFAULT NULL,
+                waktu_selesai DATETIME DEFAULT NULL,
+                jawaban_json LONGTEXT DEFAULT NULL,
+                jumlah_benar_remedial INT DEFAULT 0,
+                jumlah_salah_remedial INT DEFAULT 0,
+                nilai_remedial_murni DECIMAL(5,2) DEFAULT 0,
+                nilai_gabungan DECIMAL(5,2) DEFAULT 0,
+                nilai_akhir DECIMAL(5,2) DEFAULT 0,
+                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                UNIQUE KEY uniq_peserta_remedial (peserta_id),
+                INDEX idx_ujian_status (ujian_id, status),
+                INDEX idx_siswa (siswa_id, nis)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        } catch (\Throwable $e) {}
+    }
+
+    /**
+     * Admin/Guru: Buka Sesi Remedial (Khusus Soal Salah, Kosong, & Skor Parsial)
+     */
+    public static function ajaxBukaRemedial() {
+        header('Content-Type: application/json; charset=utf-8');
+        $ctx = self::getAuthContext();
+        $db = $ctx['db_core'];
+        self::ensureRemedialTable($db);
+
+        $pesertaId = (int)($_POST['peserta_id'] ?? 0);
+        $topikId = (int)($_POST['topik_id'] ?? 0);
+        if ($topikId === 5) $topikId = 3;
+        $mapel = trim((string)($_POST['mapel'] ?? ''));
+        $ujianIdFilter = (int)($_POST['ujian_id'] ?? 0);
+        $kelas = trim((string)($_POST['kelas'] ?? ''));
+        $durasiMenit = max(10, min(180, (int)($_POST['durasi_menit'] ?? 45)));
+        $capKkm = isset($_POST['cap_kkm']) ? ((int)$_POST['cap_kkm'] ? 1 : 0) : 1;
+
+        try {
+            $sql = "SELECT p.*, u.kkm, u.mapel_nama, u.nama_ujian, u.topik_id
+                    FROM cbt_peserta p
+                    JOIN cbt_ujian u ON u.id = p.ujian_id
+                    WHERE p.status_pengerjaan = 'Selesai'";
+            $params = [];
+
+            if ($pesertaId > 0) {
+                $sql .= " AND p.id = ?";
+                $params[] = $pesertaId;
+            } else {
+                $sql .= " AND p.nilai_akhir < COALESCE(u.kkm, 75)";
+                if ($topikId > 0) {
+                    $sql .= " AND u.topik_id = ?";
+                    $params[] = $topikId;
+                }
+                if ($ujianIdFilter > 0) {
+                    $sql .= " AND p.ujian_id = ?";
+                    $params[] = $ujianIdFilter;
+                }
+                if ($mapel !== '') {
+                    $sql .= " AND (u.mapel_nama = ? OR u.nama_ujian LIKE ?)";
+                    $params[] = $mapel;
+                    $params[] = '%' . $mapel . '%';
+                }
+                if ($kelas !== '') {
+                    $sql .= " AND p.kelas_nama = ?";
+                    $params[] = $kelas;
+                }
+            }
+
+            $stmt = $db->prepare($sql);
+            $stmt->execute($params);
+            $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+            if (empty($rows)) {
+                echo json_encode(['status' => 'error', 'message' => 'Tidak ada peserta selesai di bawah KKM yang sesuai filter saat ini.']);
+                exit;
+            }
+
+            $soalCache = [];
+            $created = 0;
+            $skipped = 0;
+
+            $stmtCekExist = $db->prepare("SELECT id, status FROM cbt_remedial_peserta WHERE peserta_id = ? LIMIT 1");
+            $stmtIns = $db->prepare("
+                INSERT INTO cbt_remedial_peserta
+                (ujian_id, peserta_id, siswa_id, nis, nama_siswa, kelas_nama, soal_ids_json, jumlah_soal_awal, jumlah_soal_remedial, poin_awal_benar, total_bobot_ujian, nilai_awal, kkm, cap_kkm, durasi_menit, status)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Terjadwal')
+                ON DUPLICATE KEY UPDATE
+                    soal_ids_json = VALUES(soal_ids_json),
+                    jumlah_soal_awal = VALUES(jumlah_soal_awal),
+                    jumlah_soal_remedial = VALUES(jumlah_soal_remedial),
+                    poin_awal_benar = VALUES(poin_awal_benar),
+                    total_bobot_ujian = VALUES(total_bobot_ujian),
+                    nilai_awal = VALUES(nilai_awal),
+                    kkm = VALUES(kkm),
+                    cap_kkm = VALUES(cap_kkm),
+                    durasi_menit = VALUES(durasi_menit),
+                    status = IF(status = 'Selesai', 'Selesai', 'Terjadwal')
+            ");
+
+            foreach ($rows as $p) {
+                $uId = (int)$p['ujian_id'];
+                if (!isset($soalCache[$uId])) {
+                    $stS = $db->prepare("SELECT id, nomor_urut, kunci_jawaban, bobot, tipe_soal, konten_tambahan FROM cbt_soal WHERE ujian_id = ? ORDER BY nomor_urut ASC, id ASC");
+                    $stS->execute([$uId]);
+                    $soalCache[$uId] = $stS->fetchAll(PDO::FETCH_ASSOC);
+                }
+                $soals = $soalCache[$uId];
+                if (empty($soals)) {
+                    $skipped++;
+                    continue;
+                }
+
+                $stmtCekExist->execute([(int)$p['id']]);
+                $ex = $stmtCekExist->fetch(PDO::FETCH_ASSOC);
+                if ($ex && $ex['status'] === 'Selesai') {
+                    $skipped++;
+                    continue;
+                }
+
+                $eval = self::evaluatePesertaAnswers($soals, $p['jawaban_json'] ?? '');
+                $wrongIds = $eval['wrongSoalIds'] ?? [];
+                if (empty($wrongIds)) {
+                    $skipped++;
+                    continue;
+                }
+
+                $kkm = (int)($p['kkm'] ?? 75);
+                $stmtIns->execute([
+                    $uId,
+                    (int)$p['id'],
+                    !empty($p['siswa_id']) ? (int)$p['siswa_id'] : null,
+                    $p['nis'] ?? '',
+                    $p['nama_siswa'] ?? '',
+                    $p['kelas_nama'] ?? '',
+                    json_encode(array_values($wrongIds)),
+                    count($soals),
+                    count($wrongIds),
+                    (float)($eval['perfectBobot'] ?? 0),
+                    (float)($eval['totalBobot'] ?? count($soals)),
+                    (float)($p['nilai_akhir'] ?? 0),
+                    $kkm,
+                    $capKkm,
+                    $durasiMenit
+                ]);
+                $created++;
+            }
+
+            echo json_encode([
+                'status' => 'success',
+                'created' => $created,
+                'skipped' => $skipped,
+                'message' => "Berhasil menjadwalkan remedial untuk {$created} siswa" . ($skipped > 0 ? " ({$skipped} dilewati karena sudah tuntas/selesai remedial)." : ".")
+            ]);
+        } catch (\Throwable $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit;
+    }
+
+    /**
+     * Admin/Guru: Hapus / Reset Sesi Remedial
+     */
+    public static function ajaxHapusRemedial() {
+        header('Content-Type: application/json; charset=utf-8');
+        $ctx = self::getAuthContext();
+        $db = $ctx['db_core'];
+        self::ensureRemedialTable($db);
+
+        $remedialId = (int)($_POST['remedial_id'] ?? 0);
+        if ($remedialId <= 0) {
+            echo json_encode(['status' => 'error', 'message' => 'ID remedial tidak valid.']);
+            exit;
+        }
+        try {
+            $stmt = $db->prepare("DELETE FROM cbt_remedial_peserta WHERE id = ?");
+            $stmt->execute([$remedialId]);
+            echo json_encode(['status' => 'success', 'message' => 'Sesi remedial berhasil dihapus/direset.']);
+        } catch (\Throwable $e) {
+            echo json_encode(['status' => 'error', 'message' => $e->getMessage()]);
+        }
+        exit;
     }
 
     /**
@@ -4645,6 +4970,7 @@ class CbtController {
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $ujian_id = isset($_POST['ujian_id']) ? (int)$_POST['ujian_id'] : 0;
             $peserta_id = isset($_POST['peserta_id']) ? (int)$_POST['peserta_id'] : 0;
+            $remedial_id = isset($_POST['remedial_id']) ? (int)$_POST['remedial_id'] : 0;
             $rawPayload = $_POST['jawaban_payload'] ?? '{}';
             $answers = json_decode($rawPayload, true) ?: [];
 
@@ -4652,6 +4978,66 @@ class CbtController {
             $stmtSoal = $db->prepare("SELECT id, nomor_urut, kunci_jawaban, bobot, tipe_soal, konten_tambahan FROM cbt_soal WHERE ujian_id = ? ORDER BY nomor_urut ASC, id ASC");
             $stmtSoal->execute([$ujian_id]);
             $soals = $stmtSoal->fetchAll(PDO::FETCH_ASSOC);
+
+            // Jika Mode Remedial: Evaluasi hanya butir soal remedial & simpan ke cbt_remedial_peserta (data SAS asli tidak ditimpa)
+            if ($remedial_id > 0) {
+                self::ensureRemedialTable($db);
+                $stRem = $db->prepare("SELECT * FROM cbt_remedial_peserta WHERE id = ? AND ujian_id = ? LIMIT 1");
+                $stRem->execute([$remedial_id, $ujian_id]);
+                $remRow = $stRem->fetch(PDO::FETCH_ASSOC);
+                if ($remRow) {
+                    if ((empty($answers) || (isset($answers['answers']) && empty($answers['answers']))) && !empty($remRow['jawaban_json'])) {
+                        $answers = json_decode($remRow['jawaban_json'], true) ?: [];
+                    }
+                    $remSoalIds = json_decode((string)$remRow['soal_ids_json'], true) ?: [];
+                    $remIdMap = array_flip(array_map('intval', $remSoalIds));
+                    $remSoals = array_values(array_filter($soals, function($sItem) use ($remIdMap) {
+                        return isset($remIdMap[(int)$sItem['id']]);
+                    }));
+                    $evalRem = self::evaluatePesertaAnswers($remSoals, $answers);
+                    $remPoin = (float)($evalRem['poinPerolehan'] ?? 0);
+                    $remTotalBobot = (float)($evalRem['totalBobot'] ?? 0);
+                    $nilaiRemMurni = ($remTotalBobot > 0) ? round(($remPoin / $remTotalBobot) * 100, 1) : 0;
+
+                    $poinAwalBenar = (float)($remRow['poin_awal_benar'] ?? 0);
+                    $totalBobotUjian = (float)($remRow['total_bobot_ujian'] ?? 0);
+                    if ($totalBobotUjian <= 0) $totalBobotUjian = $remTotalBobot;
+                    $nilaiGabungan = ($totalBobotUjian > 0) ? min(100.0, round((($poinAwalBenar + $remPoin) / $totalBobotUjian) * 100, 1)) : $nilaiRemMurni;
+                    $nilaiAkhirRem = !empty($remRow['cap_kkm']) ? min((float)$remRow['kkm'], $nilaiGabungan) : $nilaiGabungan;
+
+                    $benarRem = (int)($evalRem['perfectCount'] ?? 0);
+                    $salahRem = max(0, count($remSoals) - $benarRem);
+                    $payloadRemSave = [
+                        'answers' => $evalRem['answers'] ?? [],
+                        'answers_by_index' => $evalRem['answers'] ?? [],
+                        'submitted_at' => date('Y-m-d H:i:s')
+                    ];
+
+                    $db->prepare("
+                        UPDATE cbt_remedial_peserta
+                        SET status = 'Selesai',
+                            waktu_selesai = NOW(),
+                            jawaban_json = ?,
+                            jumlah_benar_remedial = ?,
+                            jumlah_salah_remedial = ?,
+                            nilai_remedial_murni = ?,
+                            nilai_gabungan = ?,
+                            nilai_akhir = ?
+                        WHERE id = ?
+                    ")->execute([
+                        json_encode($payloadRemSave),
+                        $benarRem,
+                        $salahRem,
+                        $nilaiRemMurni,
+                        $nilaiGabungan,
+                        $nilaiAkhirRem,
+                        $remedial_id
+                    ]);
+
+                    redirect("/cbt/kerjakan/selesai?peserta_id={$remRow['peserta_id']}&ujian_id={$ujian_id}&remedial_id={$remedial_id}");
+                    exit;
+                }
+            }
 
             // Jika peserta_id tidak terkirim atau 0, cari dari session siswa
             if ($peserta_id <= 0) {
@@ -4760,10 +5146,24 @@ class CbtController {
 
         $peserta_id = isset($_GET['peserta_id']) ? (int)$_GET['peserta_id'] : 0;
         $ujian_id = isset($_GET['ujian_id']) ? (int)$_GET['ujian_id'] : 0;
+        $remedial_id = isset($_GET['remedial_id']) ? (int)$_GET['remedial_id'] : 0;
 
         $stmtP = $db->prepare("SELECT * FROM cbt_peserta WHERE id = ?");
         $stmtP->execute([$peserta_id]);
         $pesertaInfo = $stmtP->fetch(PDO::FETCH_ASSOC);
+
+        if ($remedial_id > 0 && $pesertaInfo) {
+            self::ensureRemedialTable($db);
+            $stRem = $db->prepare("SELECT * FROM cbt_remedial_peserta WHERE id = ? AND ujian_id = ? LIMIT 1");
+            $stRem->execute([$remedial_id, $ujian_id]);
+            $remRow = $stRem->fetch(PDO::FETCH_ASSOC);
+            if ($remRow) {
+                $pesertaInfo['is_remedial'] = true;
+                $pesertaInfo['jumlah_benar'] = (int)$remRow['jumlah_benar_remedial'];
+                $pesertaInfo['jumlah_salah'] = (int)$remRow['jumlah_salah_remedial'];
+                $pesertaInfo['nilai_akhir'] = (float)$remRow['nilai_akhir'];
+            }
+        }
 
         $stmtU = $db->prepare("SELECT * FROM cbt_ujian WHERE id = ?");
         $stmtU->execute([$ujian_id]);

@@ -1031,6 +1031,39 @@ usort($ujianHariIni, function($a, $b) {
 
 $ujianTersedia = array_merge($ujianHariIni, $ujianLainnya);
 
+// 4a-bis. Ambil Daftar Sesi Remedial Aktif (Khusus Soal Salah, Kosong, & Skor Parsial)
+$remedialAktifList = [];
+if (empty($isAdminPreview)) {
+    try {
+        $hasRemTbl = $core_db->query("SHOW TABLES LIKE 'cbt_remedial_peserta'")->fetchColumn();
+        if ($hasRemTbl) {
+            if ($isCbtOnly) {
+                $noP = $siswa['no_peserta'] ?? ($siswa['nis'] ?? '');
+                $stRemSis = $core_db->prepare("
+                    SELECT r.*, u.nama_ujian, u.mapel_nama, u.kode_ujian
+                    FROM cbt_remedial_peserta r
+                    JOIN cbt_ujian u ON u.id = r.ujian_id
+                    WHERE r.status IN ('Terjadwal', 'Mengerjakan')
+                      AND (r.nis = ? OR (r.nis = ? AND ? != ''))
+                    ORDER BY r.id DESC
+                ");
+                $stRemSis->execute([$noP, $siswa['nis'] ?? '', $siswa['nis'] ?? '']);
+            } else {
+                $stRemSis = $core_db->prepare("
+                    SELECT r.*, u.nama_ujian, u.mapel_nama, u.kode_ujian
+                    FROM cbt_remedial_peserta r
+                    JOIN cbt_ujian u ON u.id = r.ujian_id
+                    WHERE r.status IN ('Terjadwal', 'Mengerjakan')
+                      AND ((r.siswa_id IS NOT NULL AND r.siswa_id = ?) OR (r.nis = ? AND ? != ''))
+                    ORDER BY r.id DESC
+                ");
+                $stRemSis->execute([(int)($siswa['id'] ?? 0), $siswa['nis'] ?? '', $siswa['nis'] ?? '']);
+            }
+            $remedialAktifList = $stRemSis->fetchAll(PDO::FETCH_ASSOC);
+        }
+    } catch (\Throwable $e) {}
+}
+
 // 4b. Tentukan Asesmen yang Sedang Berlangsung Saat Ini
 $activeOngoingUjian = null;
 $upcomingUjian = null;
@@ -1836,6 +1869,48 @@ include 'header.php';
                 <i class="fa-solid fa-calendar-days"></i>
             </div>
         </div>
+    <?php endif; ?>
+
+    <?php if (!empty($remedialAktifList)): ?>
+        <?php $cbtKerjakanBaseRem = (isset($_SERVER['SCRIPT_NAME']) && strpos($_SERVER['SCRIPT_NAME'], '/masmifhda/') !== false) ? '/masmifhda/cbt/kerjakan' : '/cbt/kerjakan'; ?>
+        <div style="padding: 0 16px 10px; display: flex; align-items: center; justify-content: space-between;">
+            <h3 style="margin: 0; font-size: 0.95rem; font-weight: 900; color: #b45309; display: flex; align-items: center; gap: 6px;">
+                <i class="fa-solid fa-rotate-right" style="color: #d97706;"></i> Sesi Remedial Aktif
+            </h3>
+            <span style="font-size: 0.72rem; color: #b45309; background: #fef3c7; border: 1px solid #fde68a; font-weight: 800; padding: 2px 9px; border-radius: 20px;">
+                <?= count($remedialAktifList) ?> Mapel Remedial
+            </span>
+        </div>
+        <?php foreach ($remedialAktifList as $rem): ?>
+            <div class="ujian-card" style="border: 1.5px solid #fcd34d; background: linear-gradient(180deg, #fffbeb 0%, #ffffff 100%); margin-bottom: 14px;">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; margin-bottom: 8px;">
+                    <div>
+                        <span style="font-size: 0.65rem; font-weight: 800; background: #fef3c7; color: #b45309; padding: 2px 8px; border-radius: 6px; border: 1px solid #fde68a;">
+                            REMEDIAL • <?= (int)$rem['jumlah_soal_remedial'] ?> SOAL SALAH/PARSIAL
+                        </span>
+                        <h4 style="margin: 6px 0 2px; font-size: 0.92rem; font-weight: 800; color: #0f172a;">
+                            <?= htmlspecialchars($rem['mapel_nama'] ?: $rem['nama_ujian']) ?>
+                        </h4>
+                        <div style="font-size: 0.72rem; color: #64748b; font-weight: 600;">
+                            Nilai Awal: <b style="color:#dc2626;"><?= number_format((float)$rem['nilai_awal'], 1) ?></b> • Target KKM: <b><?= (int)$rem['kkm'] ?></b>
+                        </div>
+                    </div>
+                </div>
+                <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; background: #ffffff; border: 1px solid #fde68a; border-radius: 10px; padding: 8px 10px; margin-bottom: 10px;">
+                    <div>
+                        <div style="font-size: 0.65rem; color: #64748b; font-weight: 600;">Durasi Remedial</div>
+                        <div style="font-size: 0.78rem; font-weight: 800; color: #1e293b;"><?= (int)$rem['durasi_menit'] ?> Menit</div>
+                    </div>
+                    <div>
+                        <div style="font-size: 0.65rem; color: #64748b; font-weight: 600;">Soal Diujikan Ulang</div>
+                        <div style="font-size: 0.78rem; font-weight: 800; color: #b45309;"><?= (int)$rem['jumlah_soal_remedial'] ?> dari <?= (int)$rem['jumlah_soal_awal'] ?> Butir</div>
+                    </div>
+                </div>
+                <a href="<?= $cbtKerjakanBaseRem ?>?ujian_id=<?= (int)$rem['ujian_id'] ?>&remedial_id=<?= (int)$rem['id'] ?>" class="btn-ujian" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #ffffff; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 7px;">
+                    <i class="fa-solid fa-play"></i> <?= ($rem['status'] === 'Mengerjakan') ? 'Lanjutkan Remedial' : 'Mulai Remedial Sekarang' ?>
+                </a>
+            </div>
+        <?php endforeach; ?>
     <?php endif; ?>
 
     <!-- Section 1: Daftar Asesmen Terjadwal Hari Ini -->
