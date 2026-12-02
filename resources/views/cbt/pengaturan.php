@@ -791,7 +791,14 @@ $listTerkunci = $listTerkunci ?? [];
                                         </td>
                                         <td><span class="badge badge-subtle"><?php echo htmlspecialchars($lk['kelas_nama'] ?: '-'); ?></span></td>
                                         <td>
-                                            <div style="font-weight: 700; font-size: 0.85rem; color: #1e293b;"><?php echo htmlspecialchars($lk['nama_ujian'] ?: 'Ujian'); ?></div>
+                                            <div style="font-weight: 700; font-size: 0.85rem; color: #1e293b;">
+                                                <?php echo htmlspecialchars($lk['nama_ujian'] ?: 'Ujian'); ?>
+                                                <?php if (!empty($lk['is_remedial'])): ?>
+                                                    <span style="font-size: 0.68rem; background: #fef3c7; color: #b45309; padding: 2px 6px; border-radius: 5px; font-weight: 800; margin-left: 4px;">
+                                                        <?php echo (($lk['remedial_mode'] ?? 'remedial') === 'kosong') ? 'SOAL KOSONG' : 'REMEDIAL'; ?>
+                                                    </span>
+                                                <?php endif; ?>
+                                            </div>
                                             <div style="font-size: 0.75rem; color: #64748b;"><?php echo htmlspecialchars($lk['mapel_nama'] ?: '-'); ?></div>
                                         </td>
                                         <td>
@@ -802,6 +809,7 @@ $listTerkunci = $listTerkunci ?? [];
                                         <td style="text-align: right;">
                                             <form method="POST" action="<?php echo base_url('cbt/pengaturan/reset-siswa'); ?>" style="display: inline-block;">
                                                 <input type="hidden" name="peserta_id" value="<?php echo $lk['id']; ?>">
+                                                <input type="hidden" name="remedial_id" value="<?php echo (int)($lk['remedial_id'] ?? 0); ?>">
                                                 <button type="submit" class="e-btn e-btn-primary" style="background: #0ea5e9; padding: 6px 14px; font-size: 0.78rem;">
                                                     <i data-lucide="unlock" style="width: 14px; height: 14px;"></i> Buka Kunci
                                                 </button>

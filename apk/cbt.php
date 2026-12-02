@@ -1078,7 +1078,7 @@ if (empty($isAdminPreview)) {
                     SELECT r.*, u.nama_ujian, u.mapel_nama, u.kode_ujian
                     FROM cbt_remedial_peserta r
                     JOIN cbt_ujian u ON u.id = r.ujian_id
-                    WHERE r.status IN ('Terjadwal', 'Mengerjakan')
+                    WHERE r.status IN ('Terjadwal', 'Mengerjakan', 'Terkunci')
                       AND (r.nis = ? OR (r.nis = ? AND ? != ''))
                     ORDER BY r.id DESC
                 ");
@@ -1088,7 +1088,7 @@ if (empty($isAdminPreview)) {
                     SELECT r.*, u.nama_ujian, u.mapel_nama, u.kode_ujian
                     FROM cbt_remedial_peserta r
                     JOIN cbt_ujian u ON u.id = r.ujian_id
-                    WHERE r.status IN ('Terjadwal', 'Mengerjakan')
+                    WHERE r.status IN ('Terjadwal', 'Mengerjakan', 'Terkunci')
                       AND ((r.siswa_id IS NOT NULL AND r.siswa_id = ?) OR (r.nis = ? AND ? != ''))
                     ORDER BY r.id DESC
                 ");
@@ -1946,9 +1946,18 @@ include 'header.php';
                         <div style="font-size: 0.8rem; font-weight: 800; color: <?= $isKosongMode ? '#0f766e' : '#b45309' ?>;"><?= (int)$rem['jumlah_soal_remedial'] ?> dari <?= (int)$rem['jumlah_soal_awal'] ?> Butir</div>
                     </div>
                 </div>
-                <a href="<?= $cbtKerjakanBaseRem ?>?ujian_id=<?= (int)$rem['ujian_id'] ?>&remedial_id=<?= (int)$rem['id'] ?>" style="width: 100%; box-sizing: border-box; background: <?= $isKosongMode ? 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)' : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' ?>; color: #ffffff; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 11px 14px; border-radius: 12px; font-weight: 800; font-size: 0.84rem; box-shadow: 0 3px 10px <?= $isKosongMode ? 'rgba(13,148,136,0.28)' : 'rgba(217,119,6,0.28)' ?>;">
-                    <i class="fa-solid fa-play"></i> <?= $isKosongMode ? (($rem['status'] === 'Mengerjakan') ? 'Lanjutkan Soal Kosong' : 'Lengkapi Soal Kosong') : (($rem['status'] === 'Mengerjakan') ? 'Lanjutkan Remedial' : 'Mulai Remedial Sekarang') ?>
-                </a>
+                <?php if (($rem['status'] ?? '') === 'Terkunci'): ?>
+                    <div style="font-size: 0.72rem; color: #b91c1c; font-weight: 700; margin-bottom: 8px; background: #fef2f2; padding: 6px 10px; border-radius: 8px; border: 1px solid #fecaca;">
+                        <i class="fa-solid fa-lock"></i> Sesi terkunci karena pelanggaran. Hubungi Pengawas/Admin di Pengaturan CBT untuk buka kunci.
+                    </div>
+                    <button type="button" disabled style="width: 100%; box-sizing: border-box; background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; padding: 11px 14px; border-radius: 12px; font-weight: 800; font-size: 0.84rem; cursor: not-allowed;">
+                        <i class="fa-solid fa-lock"></i> Sesi Terkunci (Lapor Pengawas)
+                    </button>
+                <?php else: ?>
+                    <a href="<?= $cbtKerjakanBaseRem ?>?ujian_id=<?= (int)$rem['ujian_id'] ?>&remedial_id=<?= (int)$rem['id'] ?>" style="width: 100%; box-sizing: border-box; background: <?= $isKosongMode ? 'linear-gradient(135deg, #0d9488 0%, #0f766e 100%)' : 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)' ?>; color: #ffffff; text-decoration: none; display: flex; align-items: center; justify-content: center; gap: 7px; padding: 11px 14px; border-radius: 12px; font-weight: 800; font-size: 0.84rem; box-shadow: 0 3px 10px <?= $isKosongMode ? 'rgba(13,148,136,0.28)' : 'rgba(217,119,6,0.28)' ?>;">
+                        <i class="fa-solid fa-play"></i> <?= $isKosongMode ? (($rem['status'] === 'Mengerjakan') ? 'Lanjutkan Soal Kosong' : 'Lengkapi Soal Kosong') : (($rem['status'] === 'Mengerjakan') ? 'Lanjutkan Remedial' : 'Mulai Remedial Sekarang') ?>
+                    </a>
+                <?php endif; ?>
             </div>
         <?php endforeach; ?>
     <?php endif; ?>

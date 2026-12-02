@@ -3280,7 +3280,7 @@ $alarmSoundUrl = base_url('assets/sounds/alarm-danger.mp3');
             if (pesertaId > 0 && !isSimulasi) {
                 const isLockedNow = (sessionViolationCount >= maxViolations && actionViolation !== 'submit');
                 const isAutoSubmitNow = (sessionViolationCount >= maxViolations && actionViolation === 'submit');
-                const payloadBody = `peserta_id=${pesertaId}&violation_count=${violationCount}&reason=${encodeURIComponent(reason)}&status=${isLockedNow ? 'Terkunci' : ''}&is_autosubmit=${isAutoSubmitNow ? '1' : '0'}`;
+                const payloadBody = `peserta_id=${pesertaId}&remedial_id=<?= (int)($ujianInfo['remedial_id'] ?? 0) ?>&violation_count=${violationCount}&reason=${encodeURIComponent(reason)}&status=${isLockedNow ? 'Terkunci' : ''}&is_autosubmit=${isAutoSubmitNow ? '1' : '0'}`;
                 if (isLockedNow) {
                     try { localStorage.setItem(storageKeyPendingLock, payloadBody); } catch(e) {}
                 } else {
@@ -3330,7 +3330,7 @@ $alarmSoundUrl = base_url('assets/sounds/alarm-danger.mp3');
             if (modalL) modalL.classList.add('open');
 
             if (pesertaId > 0 && !isSimulasi) {
-                const lockBody = `peserta_id=${pesertaId}&violation_count=${Math.max(1, violationCount)}&reason=${encodeURIComponent(reason)}&status=Terkunci`;
+                const lockBody = `peserta_id=${pesertaId}&remedial_id=<?= (int)($ujianInfo['remedial_id'] ?? 0) ?>&violation_count=${Math.max(1, violationCount)}&reason=${encodeURIComponent(reason)}&status=Terkunci`;
                 try { localStorage.setItem(storageKeyPendingLock, lockBody); } catch(e) {}
                 try {
                     fetch('<?php echo base_url("cbt/kerjakan/pelanggaran"); ?>', {
@@ -3383,7 +3383,7 @@ $alarmSoundUrl = base_url('assets/sounds/alarm-danger.mp3');
                     fetch('<?php echo base_url("cbt/kerjakan/pelanggaran"); ?>', {
                         method: 'POST',
                         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-                        body: `peserta_id=${pesertaId}&status=Terkunci`
+                        body: `peserta_id=${pesertaId}&remedial_id=<?= (int)($ujianInfo['remedial_id'] ?? 0) ?>&status=Terkunci`
                     });
                     if (window.lucide) lucide.createIcons();
                     return;
