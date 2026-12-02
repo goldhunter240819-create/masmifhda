@@ -3802,6 +3802,11 @@ class CbtController {
                 redirect("/cbt/kerjakan/selesai?peserta_id={$remedialRow['peserta_id']}&ujian_id={$ujian_id}&remedial_id={$remedial_id}");
                 exit;
             }
+            if ($remedialRow['status'] === 'Terkunci') {
+                $apkBack = function_exists('base_url') ? base_url('apk/cbt.php') : '/apk/cbt.php';
+                echo "<script>alert('Sesi remedial Anda terkunci karena pelanggaran. Silakan hubungi Pengawas / Admin untuk membuka kunci di Pengaturan CBT.'); window.location.href='{$apkBack}';</script>";
+                exit;
+            }
             $remSoalIds = json_decode((string)$remedialRow['soal_ids_json'], true) ?: [];
             $remSoalIdMap = array_flip(array_map('intval', $remSoalIds));
             $soalList = array_values(array_filter($soalList, function($sItem) use ($remSoalIdMap) {
@@ -4199,6 +4204,7 @@ class CbtController {
         $db = $ctx['db_core'];
 
         $peserta_id = isset($_POST['peserta_id']) ? (int)$_POST['peserta_id'] : 0;
+        $remedial_id = isset($_POST['remedial_id']) ? (int)$_POST['remedial_id'] : 0;
         $status = $_POST['status'] ?? ''; // 'Terkunci' jika melampaui batas
         $violCount = isset($_POST['violation_count']) ? max(1, (int)$_POST['violation_count']) : 1;
         $reason = trim((string)($_POST['reason'] ?? 'Keluar Tab'));
@@ -4232,7 +4238,13 @@ class CbtController {
                 $prevLogCnt = (int)$stCntLog->fetchColumn();
                 $newTotalLog = $prevLogCnt + 1;
 
-                if ($status === 'Terkunci') {
+                if ($remedial_id > 0) {
+                    self::ensureRemedialTable($db);
+                    if ($status === 'Terkunci') {
+                        $db->prepare("UPDATE cbt_remedial_peserta SET status = 'Terkunci' WHERE id = ? AND status != 'Selesai'")->execute([$remedial_id]);
+                    }
+                    $db->prepare("UPDATE cbt_peserta SET violation_count = COALESCE(violation_count, 0) + 1 WHERE id = ?")->execute([$peserta_id]);
+                } elseif ($status === 'Terkunci') {
                     $stmt = $db->prepare("UPDATE cbt_peserta SET status_pengerjaan = 'Terkunci', violation_count = COALESCE(violation_count, 0) + 1 WHERE id = ?");
                     $stmt->execute([$peserta_id]);
                 } else {
@@ -4825,7 +4837,7 @@ class CbtController {
                 kkm INT DEFAULT 75,
                 cap_kkm TINYINT(1) DEFAULT 1,
                 durasi_menit INT DEFAULT 45,
-                status ENUM('Terjadwal','Mengerjakan','Selesai') DEFAULT 'Terjadwal',
+                status ENUM('Terjadwal','Mengerjakan','Terkunci','Selesai') DEFAULT 'Terjadwal',
                 waktu_mulai DATETIME DEFAULT NULL,
                 waktu_selesai DATETIME DEFAULT NULL,
                 jawaban_json LONGTEXT DEFAULT NULL,
@@ -4846,6 +4858,10 @@ class CbtController {
                 $db->exec("ALTER TABLE cbt_remedial_peserta ADD COLUMN mode ENUM('remedial','kosong') NOT NULL DEFAULT 'remedial' AFTER peserta_id");
                 try { $db->exec("ALTER TABLE cbt_remedial_peserta DROP INDEX uniq_peserta_remedial"); } catch (\Throwable $eIdx) {}
                 try { $db->exec("ALTER TABLE cbt_remedial_peserta ADD UNIQUE KEY uniq_peserta_mode (peserta_id, mode)"); } catch (\Throwable $eIdx2) {}
+            }
+            $stColInfo = $db->query("SHOW COLUMNS FROM cbt_remedial_peserta LIKE 'status'")->fetch(PDO::FETCH_ASSOC);
+            if ($stColInfo && stripos((string)($stColInfo['Type'] ?? ''), 'Terkunci') === false) {
+                $db->exec("ALTER TABLE cbt_remedial_peserta MODIFY COLUMN status ENUM('Terjadwal','Mengerjakan','Terkunci','Selesai') NOT NULL DEFAULT 'Terjadwal'");
             }
         } catch (\Throwable $e) {}
     }
@@ -5392,15 +5408,27 @@ class CbtController {
         $totalPeserta = (int)$db->query("SELECT COUNT(*) FROM cbt_peserta")->fetchColumn();
         $pesertaMengerjakan = (int)$db->query("SELECT COUNT(*) FROM cbt_peserta WHERE status_pengerjaan = 'Sedang Mengerjakan'")->fetchColumn();
         $pesertaSelesai = (int)$db->query("SELECT COUNT(*) FROM cbt_peserta WHERE status_pengerjaan = 'Selesai'")->fetchColumn();
-        $pesertaTerkunci = (int)$db->query("SELECT COUNT(*) FROM cbt_peserta WHERE status_pengerjaan IN ('Terkunci', 'Pelanggaran')")->fetchColumn();
-
-        // Daftar peserta yang terblokir / terkunci (jika ada)
         $stmtTerkunci = $db->query("SELECT p.*, u.nama_ujian, u.mapel_nama 
                                    FROM cbt_peserta p 
                                    LEFT JOIN cbt_ujian u ON p.ujian_id = u.id 
                                    WHERE p.status_pengerjaan IN ('Terkunci', 'Pelanggaran') 
                                    ORDER BY p.id DESC LIMIT 50");
         $listTerkunci = $stmtTerkunci->fetchAll(PDO::FETCH_ASSOC);
+        try {
+            self::ensureRemedialTable($db);
+            $remLocked = $db->query("
+                SELECT r.peserta_id as id, r.id as remedial_id, r.ujian_id, r.nis, r.nama_siswa, r.kelas_nama,
+                       r.mode as remedial_mode, u.nama_ujian, u.mapel_nama, 1 as is_remedial
+                FROM cbt_remedial_peserta r
+                LEFT JOIN cbt_ujian u ON u.id = r.ujian_id
+                WHERE r.status = 'Terkunci'
+                ORDER BY r.id DESC LIMIT 50
+            ")->fetchAll(PDO::FETCH_ASSOC);
+            if (!empty($remLocked)) {
+                $listTerkunci = array_merge($remLocked, $listTerkunci);
+            }
+        } catch (\Throwable $e) {}
+        $pesertaTerkunci = count($listTerkunci);
 
         // Log pelanggaran real-time (termasuk pelanggaran ke-1, ke-2, dst.)
         $listPelanggaranLog = [];
@@ -5538,7 +5566,11 @@ class CbtController {
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $peserta_id = isset($_POST['peserta_id']) ? (int)$_POST['peserta_id'] : 0;
-            if ($peserta_id > 0) {
+            $remedial_id = isset($_POST['remedial_id']) ? (int)$_POST['remedial_id'] : 0;
+            if ($remedial_id > 0) {
+                self::ensureRemedialTable($db);
+                $db->prepare("UPDATE cbt_remedial_peserta SET status = 'Mengerjakan', waktu_selesai = NULL, waktu_mulai = NOW() WHERE id = ?")->execute([$remedial_id]);
+            } elseif ($peserta_id > 0) {
                 $stmt = $db->prepare("UPDATE cbt_peserta 
                                         SET status_pengerjaan = 'Sedang Mengerjakan', 
                                             waktu_selesai = NULL, 
@@ -5553,6 +5585,10 @@ class CbtController {
                                 waktu_mulai = NOW(), 
                                 reset_count = COALESCE(reset_count, 0) + 1 
                             WHERE status_pengerjaan IN ('Terkunci', 'Pelanggaran')");
+                try {
+                    self::ensureRemedialTable($db);
+                    $db->exec("UPDATE cbt_remedial_peserta SET status = 'Mengerjakan', waktu_selesai = NULL, waktu_mulai = NOW() WHERE status = 'Terkunci'");
+                } catch (\Throwable $e) {}
             }
             redirect('/cbt/pengaturan?unlocked=1');
             exit;
