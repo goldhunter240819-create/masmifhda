@@ -19,6 +19,7 @@ $backSpamLockHours = (int)($settings['back_spam_lock_hours'] ?? 10);
 $durasiMenit = (int)($settings['default_durasi_menit'] ?? 90);
 $defaultKkm = (int)($settings['default_kkm'] ?? 75);
 $lockBySchedule = ($settings['lock_by_schedule_time'] ?? '1') === '1';
+$allowFutureSchedule = ($settings['allow_future_schedule'] ?? '0') === '1';
 $acakSoal = ($settings['acak_soal_default'] ?? '1') === '1';
 $acakOpsi = ($settings['acak_opsi_default'] ?? '1') === '1';
 $showScore = ($settings['show_score_to_student'] ?? '1') === '1';
@@ -496,6 +497,27 @@ $listTerkunci = $listTerkunci ?? [];
                                 <label class="cbt-switch">
                                     <input type="hidden" name="settings[lock_by_schedule_time]" value="0">
                                     <input type="checkbox" name="settings[lock_by_schedule_time]" value="1" <?php echo $lockBySchedule ? 'checked' : ''; ?>>
+                                    <span class="cbt-slider"></span>
+                                </label>
+                            </div>
+                        </div>
+
+                        <!-- 2a-bis. Buka Ujian Hari Berikutnya (Percepatan) -->
+                        <div class="card setting-card" style="border-left: 4px solid #0d9488; background: #f0fdfa;">
+                            <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem;">
+                                <div>
+                                    <div style="display: flex; align-items: center; gap: 8px;">
+                                        <div class="setting-icon" style="background:#ccfbf1; color:#0f766e;"><i data-lucide="fast-forward"></i></div>
+                                        <div style="font-weight: 800; font-size: 1rem; color: #0f172a;">Buka Ujian Hari Berikutnya (Percepatan)</div>
+                                    </div>
+                                    <p class="setting-desc">
+                                        <b>Jika AKTIF:</b> Paket ujian yang dijadwalkan untuk <b>besok atau hari berikutnya</b> langsung tampil di beranda siswa dan dapat dikerjakan <b>hari ini juga</b> (tanpa perlu menggeser jadwal).<br>
+                                        <b>Jika NONAKTIF (Default):</b> Ujian besok tetap terkunci sampai tanggal pelaksanaannya tiba.
+                                    </p>
+                                </div>
+                                <label class="cbt-switch">
+                                    <input type="hidden" name="settings[allow_future_schedule]" value="0">
+                                    <input type="checkbox" name="settings[allow_future_schedule]" value="1" <?php echo $allowFutureSchedule ? 'checked' : ''; ?>>
                                     <span class="cbt-slider"></span>
                                 </label>
                             </div>

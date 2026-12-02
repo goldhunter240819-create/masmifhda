@@ -5466,7 +5466,7 @@ class CbtController {
                     'anti_cheat_mode', 'force_fullscreen', 'block_tab_switch',
                     'disable_right_click', 'disable_copy_paste', 'lock_single_device',
                     'watermark_student_nis', 'sound_alarm_on_violation', 'block_back_button',
-                    'lock_by_schedule_time', 'require_cbt_attendance', 'acak_soal_default', 'acak_opsi_default',
+                    'lock_by_schedule_time', 'allow_future_schedule', 'require_cbt_attendance', 'acak_soal_default', 'acak_opsi_default',
                     'show_score_to_student', 'show_discussion_to_student', 'allow_student_review', 'require_all_answered_no_doubt'
                 ];
                 foreach ($booleanKeys as $bk) {

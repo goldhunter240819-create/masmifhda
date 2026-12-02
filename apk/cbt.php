@@ -262,6 +262,7 @@ try {
 } catch (\Exception $e) {}
 
 $lockSchedule = ($cbtSettings['lock_by_schedule_time'] ?? '1') === '1';
+$allowFutureSchedule = ($cbtSettings['allow_future_schedule'] ?? '0') === '1';
 $requireAttendance = ($cbtSettings['require_cbt_attendance'] ?? '0') === '1';
 $showScoreToStudent = ($cbtSettings['show_score_to_student'] ?? '1') === '1';
 $maxTabViolations = (int)($cbtSettings['max_tab_violations'] ?? 3);
@@ -901,8 +902,15 @@ foreach ($ujianListRaw as $u) {
                     $jamDisplay = !empty($jamMulaiParsed) ? ' (' . $jamMulaiParsed . ' WIB)' : '';
                     if (!empty($otherGrid['tanggal'])) {
                         if ($todayDate < $otherGrid['tanggal']) {
-                            $scheduleState = 'early';
-                            $scheduleNotice = 'Jadwal: ' . date('d M Y', strtotime($otherGrid['tanggal'])) . $jamDisplay;
+                            if ($allowFutureSchedule) {
+                                $scheduleState = 'open';
+                                $canTake = true;
+                                $u['is_susulan'] = true;
+                                $scheduleNotice = 'Mode Percepatan Terbuka • Jadwal ' . date('d M Y', strtotime($otherGrid['tanggal'])) . $jamDisplay;
+                            } else {
+                                $scheduleState = 'early';
+                                $scheduleNotice = 'Jadwal: ' . date('d M Y', strtotime($otherGrid['tanggal'])) . $jamDisplay;
+                            }
                         } elseif (!$lockSchedule) {
                             $scheduleState = 'open';
                             $canTake = true;
@@ -914,8 +922,15 @@ foreach ($ujianListRaw as $u) {
                         }
                     } elseif ($targetDayIdx > 0 && $curDayIdx > 0) {
                         if ($curDayIdx < $targetDayIdx) {
-                            $scheduleState = 'early';
-                            $scheduleNotice = 'Jadwal: Hari ' . $otherDayIndo . $jamDisplay;
+                            if ($allowFutureSchedule) {
+                                $scheduleState = 'open';
+                                $canTake = true;
+                                $u['is_susulan'] = true;
+                                $scheduleNotice = 'Mode Percepatan Terbuka • Jadwal Hari ' . $otherDayIndo . $jamDisplay;
+                            } else {
+                                $scheduleState = 'early';
+                                $scheduleNotice = 'Jadwal: Hari ' . $otherDayIndo . $jamDisplay;
+                            }
                         } elseif (!$lockSchedule) {
                             $scheduleState = 'open';
                             $canTake = true;
@@ -926,8 +941,15 @@ foreach ($ujianListRaw as $u) {
                             $scheduleNotice = 'Jadwal Hari ' . $otherDayIndo . ' telah terlewat';
                         }
                     } else {
-                        $scheduleState = 'early';
-                        $scheduleNotice = 'Jadwal: Hari ' . $otherDayIndo . $jamDisplay;
+                        if ($allowFutureSchedule) {
+                            $scheduleState = 'open';
+                            $canTake = true;
+                            $u['is_susulan'] = true;
+                            $scheduleNotice = 'Mode Percepatan Terbuka • Jadwal Hari ' . $otherDayIndo . $jamDisplay;
+                        } else {
+                            $scheduleState = 'early';
+                            $scheduleNotice = 'Jadwal: Hari ' . $otherDayIndo . $jamDisplay;
+                        }
                     }
                     $jadwalSlotLabel = 'Hari ' . $otherDayIndo;
                 } else {
@@ -1016,8 +1038,8 @@ foreach ($allEvaluatedUjian as $u) {
     } elseif (!empty($u['is_hari_ini'])) {
         // Seluruh paket ujian yang dijadwalkan HARI INI dan belum selesai TETAP TAMPIL di "Paket Ujian Hari Ini"
         $ujianHariIni[] = $u;
-    } elseif (!$lockSchedule && !empty($u['is_susulan']) && (int)($u['total_soal'] ?? 0) > 0) {
-        // Jika Mode Susulan aktif (Kunci Jadwal OFF), tampilkan juga ujian yang jadwalnya sudah terlewat
+    } elseif ((!$lockSchedule || $allowFutureSchedule) && !empty($u['is_susulan']) && (int)($u['total_soal'] ?? 0) > 0) {
+        // Jika Mode Susulan atau Percepatan aktif, tampilkan juga ujian yang jadwalnya terlewat / hari berikutnya
         $ujianHariIni[] = $u;
     } else {
         $ujianLainnya[] = $u;
