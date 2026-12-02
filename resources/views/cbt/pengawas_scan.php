@@ -179,7 +179,7 @@ $active_menu = 'pengawas_scan';
                         <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 1rem;">
                             <div>
                                 <label style="display: block; font-size: 0.78rem; font-weight: 800; color: #475569; margin-bottom: 4px;">Tanggal Presensi:</label>
-                                <input type="date" id="scanTanggal" value="<?= date('Y-m-d') ?>" style="width: 100%; padding: 8px 10px; border-radius: 10px; border: 1.5px solid #cbd5e1; font-weight: 700; font-size: 0.85rem; color: #0f172a; box-sizing: border-box;">
+                                <input type="date" id="scanTanggal" value="<?= htmlspecialchars($todayDate ?? date('Y-m-d')) ?>" onchange="window.location.href='?tanggal=' + encodeURIComponent(this.value)" style="width: 100%; padding: 8px 10px; border-radius: 10px; border: 1.5px solid #cbd5e1; font-weight: 700; font-size: 0.85rem; color: #0f172a; box-sizing: border-box;">
                             </div>
                             <div>
                                 <label style="display: block; font-size: 0.78rem; font-weight: 800; color: #475569; margin-bottom: 4px;">Sesi Ujian:</label>
@@ -282,15 +282,59 @@ $active_menu = 'pengawas_scan';
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.25rem; flex-wrap: wrap; gap: 10px;">
                         <div>
                             <h3 style="margin: 0; font-size: 1.15rem; font-weight: 800; color: #0f172a; display: flex; align-items: center; gap: 8px;">
-                                <i class="fa-solid fa-list-check" style="color: #10b981;"></i> Daftar Kehadiran Pengawas Hari Ini (<?= htmlspecialchars($curHari) ?>, <?= date('d M Y') ?>)
+                                <i class="fa-solid fa-list-check" style="color: #10b981;"></i> Daftar Kehadiran Pengawas (<?= htmlspecialchars($curHari) ?>, <?= date('d M Y', strtotime($todayDate ?? date('Y-m-d'))) ?>)
                             </h3>
                             <p style="margin: 4px 0 0; font-size: 0.8rem; color: #64748b;">Data presensi terverifikasi yang langsung masuk ke laporan honorarium sesi ini.</p>
                         </div>
-                        <div style="display: flex; gap: 10px; align-items: center;">
+                        <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+                            <button type="button" id="btnToggleBelumHadir" onclick="toggleBelumHadirBox()" style="padding: 6px 14px; border-radius: 9999px; background: #fffbeb; color: #b45309; border: 1.5px solid #fde68a; font-size: 0.8rem; font-weight: 800; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;">
+                                <i class="fa-solid fa-eye"></i> Perlihatkan Belum Hadir (<?= count($belumHadirList ?? []) ?>)
+                            </button>
                             <span class="quick-chip" style="background: #eff6ff; color: #1d4ed8; border-color: #bfdbfe; font-size: 0.82rem; padding: 6px 14px;">
                                 <i class="fa-solid fa-user-check"></i> <strong id="countHadirToday"><?= $totalHadirToday ?></strong> Pengawas Hadir
                             </span>
                         </div>
+                    </div>
+
+                    <!-- Panel Pengawas Terjadwal Belum Hadir -->
+                    <div id="belumHadirBox" style="display: none; margin-bottom: 1.25rem; background: #fffbeb; border: 1.5px solid #fde68a; border-radius: 14px; padding: 14px;">
+                        <div style="font-size: 0.85rem; font-weight: 800; color: #92400e; margin-bottom: 10px; display: flex; align-items: center; justify-content: space-between;">
+                            <span><i class="fa-solid fa-clock"></i> Pengawas Terjadwal yang Belum Presensi (<?= htmlspecialchars($curHari) ?>, <?= date('d M Y', strtotime($todayDate ?? date('Y-m-d'))) ?>)</span>
+                        </div>
+                        <?php if (empty($belumHadirList)): ?>
+                            <div style="font-size: 0.8rem; color: #065f46; font-weight: 700; background: #ecfdf5; padding: 10px 12px; border-radius: 10px;">
+                                Semua pengawas yang terjadwal pada tanggal ini sudah tercatat hadir!
+                            </div>
+                        <?php else: ?>
+                            <div style="overflow-x: auto;">
+                                <table style="width: 100%; border-collapse: collapse; font-size: 0.8rem; background: #ffffff; border-radius: 10px; overflow: hidden;">
+                                    <thead>
+                                        <tr style="background: #fef3c7; color: #92400e; font-weight: 800; text-align: left;">
+                                            <th style="padding: 8px 12px;">No</th>
+                                            <th style="padding: 8px 12px;">Nama Pengawas</th>
+                                            <th style="padding: 8px 12px;">Sesi</th>
+                                            <th style="padding: 8px 12px;">Ruang</th>
+                                            <th style="padding: 8px 12px; text-align: right;">Aksi</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        <?php foreach ($belumHadirList as $bi => $bh): ?>
+                                            <tr style="border-bottom: 1px solid #fef3c7;">
+                                                <td style="padding: 8px 12px; font-weight: 700; color: #64748b;"><?= $bi + 1 ?></td>
+                                                <td style="padding: 8px 12px; font-weight: 800; color: #0f172a;"><?= htmlspecialchars($bh['guru_nama']) ?></td>
+                                                <td style="padding: 8px 12px; font-weight: 700; color: #1d4ed8;"><?= htmlspecialchars($bh['sesi_label']) ?></td>
+                                                <td style="padding: 8px 12px; font-weight: 700; color: #15803d;"><?= htmlspecialchars($bh['nama_ruang'] ?: 'Ruang') ?></td>
+                                                <td style="padding: 8px 12px; text-align: right;">
+                                                    <button type="button" onclick="hadirkanPengawas('<?= htmlspecialchars(addslashes($bh['guru_nip'] ?: $bh['guru_id'])) ?>', '<?= htmlspecialchars(addslashes($bh['sesi_label'])) ?>', <?= (int)($bh['ruang_id'] ?? 0) ?>)" style="padding: 5px 12px; border-radius: 8px; background: #059669; color: #ffffff; border: none; font-weight: 800; font-size: 0.75rem; cursor: pointer;">
+                                                        <i class="fa-solid fa-check"></i> Hadirkan
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        <?php endforeach; ?>
+                                    </tbody>
+                                </table>
+                            </div>
+                        <?php endif; ?>
                     </div>
 
                     <div style="overflow-x: auto;">
@@ -305,12 +349,13 @@ $active_menu = 'pengawas_scan';
                                     <th style="padding: 12px 14px;">Waktu Presensi</th>
                                     <th style="padding: 12px 14px;">Metode</th>
                                     <th style="padding: 12px 14px; text-align: center;">Status</th>
+                                    <th style="padding: 12px 14px; text-align: center;">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody id="logTableBody">
                                 <?php if (empty($recentPresensi)): ?>
                                     <tr id="emptyRow">
-                                        <td colspan="8" style="padding: 3rem 1rem; text-align: center; color: #94a3b8;">
+                                        <td colspan="9" style="padding: 3rem 1rem; text-align: center; color: #94a3b8;">
                                             <i class="fa-regular fa-clipboard" style="font-size: 2.5rem; margin-bottom: 10px; color: #cbd5e1;"></i>
                                             <div style="font-weight: 700; font-size: 0.95rem;">Belum ada pengawas yang presensi hari ini.</div>
                                             <div style="font-size: 0.78rem; margin-top: 4px;">Silakan arahkan barcode scanner gun atau scan QR kartu pengawas di atas.</div>
@@ -344,6 +389,11 @@ $active_menu = 'pengawas_scan';
                                                 <span style="display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; border-radius: 9999px; background: #dcfce7; color: #166534; font-size: 0.75rem; font-weight: 800;">
                                                     <i class="fa-solid fa-circle-check"></i> Hadir
                                                 </span>
+                                            </td>
+                                            <td style="padding: 12px 14px; text-align: center;">
+                                                <button type="button" onclick="hapusPresensiScan(<?= (int)$row['id'] ?>, '<?= htmlspecialchars(addslashes($row['guru_nama'])) ?>', '<?= htmlspecialchars(addslashes($row['sesi_label'])) ?>')" style="padding: 5px 10px; border-radius: 8px; background: #fee2e2; color: #dc2626; border: 1px solid #fecaca; font-size: 0.75rem; font-weight: 800; cursor: pointer;" title="Hapus Catatan Presensi">
+                                                    <i class="fa-solid fa-trash-can"></i> Hapus
+                                                </button>
                                             </td>
                                         </tr>
                                     <?php endforeach; ?>
@@ -566,6 +616,9 @@ function prependLogRow(pengawas, metode) {
                 <i class="fa-solid fa-circle-check"></i> Hadir
             </span>
         </td>
+        <td style="padding: 12px 14px; text-align: center;">
+            <span style="font-size: 0.72rem; color: #64748b; font-weight: 700;">Baru</span>
+        </td>
     `;
 
     tbody.insertBefore(tr, tbody.firstChild);
@@ -614,6 +667,52 @@ function toggleCamera() {
             });
         });
     }
+}
+
+function toggleBelumHadirBox() {
+    const box = document.getElementById('belumHadirBox');
+    const btn = document.getElementById('btnToggleBelumHadir');
+    if (!box) return;
+    const isHidden = (box.style.display === 'none' || box.style.display === '');
+    box.style.display = isHidden ? 'block' : 'none';
+    if (btn) {
+        btn.innerHTML = isHidden
+            ? '<i class="fa-solid fa-eye-slash"></i> Sembunyikan Belum Hadir'
+            : '<i class="fa-solid fa-eye"></i> Perlihatkan Belum Hadir (<?= count($belumHadirList ?? []) ?>)';
+    }
+}
+
+function hadirkanPengawas(kode, sesi, ruangId) {
+    const selSesi = document.getElementById('scanSesi');
+    const selRuang = document.getElementById('scanRuang');
+    if (selSesi && sesi) selSesi.value = sesi;
+    if (selRuang && ruangId) selRuang.value = String(ruangId);
+    submitPresensiAjax(kode, 'MANUAL_PILIH');
+    setTimeout(() => location.reload(), 1200);
+}
+
+function hapusPresensiScan(id, nama, sesi) {
+    Swal.fire({
+        title: 'Hapus Presensi?',
+        html: `Hapus catatan presensi <strong>${nama}</strong> pada <strong>${sesi}</strong>?`,
+        icon: 'warning',
+        showCancelButton: true,
+        confirmButtonColor: '#dc2626',
+        cancelButtonColor: '#64748b',
+        confirmButtonText: 'Ya, Hapus',
+        cancelButtonText: 'Batal'
+    }).then((res) => {
+        if (!res.isConfirmed) return;
+        const fd = new FormData();
+        fd.append('id', id);
+        fetch('<?= function_exists('base_url') ? base_url('cbt/pengawas/absensi/delete') : '/cbt/pengawas/absensi/delete' ?>', {
+            method: 'POST',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            body: fd
+        }).then(r => r.json()).then(d => {
+            if (d.success) location.reload();
+        });
+    });
 }
 
 // Keep Focus on Barcode Gun Input

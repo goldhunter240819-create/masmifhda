@@ -7784,10 +7784,11 @@ class CbtController {
         $db = $ctx['db_core'];
         self::ensureTables($db);
 
-        $todayDate = date('Y-m-d');
+        $reqTgl = trim((string)($_GET['tanggal'] ?? ''));
+        $todayDate = (preg_match('/^\d{4}-\d{2}-\d{2}$/', $reqTgl)) ? $reqTgl : date('Y-m-d');
         $curTime = date('H:i');
         $hariIndo = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-        $curHari = $hariIndo[date('w')];
+        $curHari = $hariIndo[(int)date('w', strtotime($todayDate))];
 
         $slotList = [];
         try {
@@ -7816,11 +7817,35 @@ class CbtController {
         $ruangList = $db->query("SELECT * FROM cbt_ruang ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
         $guruList = $db->query("SELECT id, nama, nip, nik FROM guru ORDER BY nama ASC")->fetchAll(PDO::FETCH_ASSOC);
 
-        $stmtLog = $db->prepare("SELECT * FROM cbt_pengawas_absensi WHERE tanggal = ? ORDER BY waktu_scan DESC LIMIT 50");
+        $stmtLog = $db->prepare("SELECT * FROM cbt_pengawas_absensi WHERE tanggal = ? ORDER BY waktu_scan DESC LIMIT 100");
         $stmtLog->execute([$todayDate]);
         $recentPresensi = $stmtLog->fetchAll(PDO::FETCH_ASSOC);
 
         $totalHadirToday = count($recentPresensi);
+
+        // Daftar pengawas terjadwal yang belum hadir pada tanggal terpilih
+        $belumHadirList = [];
+        try {
+            $hadirKeyMap = [];
+            foreach ($recentPresensi as $rp) {
+                $hadirKeyMap[(int)$rp['guru_id'] . '|' . strtolower(trim((string)$rp['sesi_label']))] = true;
+            }
+            $stJadP = $db->prepare("
+                SELECT j.*, g.nama as guru_nama, g.nip as guru_nip, r.nama_ruang
+                FROM cbt_pengawas_jadwal j
+                JOIN guru g ON g.id = j.guru_id
+                LEFT JOIN cbt_ruang r ON r.id = j.ruang_id
+                WHERE (j.tanggal = ? OR (j.tanggal IS NULL AND j.hari = ?))
+                ORDER BY j.sesi_label ASC, j.ruang_id ASC, g.nama ASC
+            ");
+            $stJadP->execute([$todayDate, $curHari]);
+            foreach ($stJadP->fetchAll(PDO::FETCH_ASSOC) as $jp) {
+                $k = (int)$jp['guru_id'] . '|' . strtolower(trim((string)$jp['sesi_label']));
+                if (!isset($hadirKeyMap[$k])) {
+                    $belumHadirList[] = $jp;
+                }
+            }
+        } catch (\Throwable $e) {}
 
         $title = "Scan Presensi Pengawas Ruang CBT - MAS MIFTAHUL HUDA";
         $active_menu = 'pengawas_scan';
