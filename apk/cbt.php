@@ -1037,8 +1037,8 @@ if (empty($isAdminPreview)) {
     try {
         $hasRemTbl = $core_db->query("SHOW TABLES LIKE 'cbt_remedial_peserta'")->fetchColumn();
         if ($hasRemTbl) {
-            if ($isCbtOnly) {
-                $noP = $siswa['no_peserta'] ?? ($siswa['nis'] ?? '');
+            if (!empty($is_cbt_only)) {
+                $noP = $cbtStudent['no_peserta'] ?? ($siswa['no_peserta'] ?? ($siswa['nis'] ?? ''));
                 $stRemSis = $core_db->prepare("
                     SELECT r.*, u.nama_ujian, u.mapel_nama, u.kode_ujian
                     FROM cbt_remedial_peserta r
