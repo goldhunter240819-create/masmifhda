@@ -1748,10 +1748,21 @@ include 'header.php';
                                 <span style="font-weight: 600; color: #334155;"><?= htmlspecialchars($r['mapel_nama']) ?></span> • 
                                 <span><?= date('d M Y, H:i', strtotime($hasRemSelesai && !empty($remInfo['waktu_selesai']) ? $remInfo['waktu_selesai'] : $r['waktu_selesai'])) ?> WIB</span>
                             </div>
-                            <div style="margin-top: 6px; display: flex; gap: 10px; font-size: 0.7rem; color: #64748b; font-weight: 600;">
-                                <span><i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Benar: <b style="color: #334155;"><?= $jmlBenar ?></b></span>
-                                <span><i class="fa-solid fa-circle-xmark" style="color: #ef4444;"></i> Salah: <b style="color: #334155;"><?= $jmlSalah ?></b></span>
-                                <span><i class="fa-solid fa-circle-minus" style="color: #94a3b8;"></i> Kosong: <b style="color: #334155;"><?= $jmlKosong ?></b></span>
+                            <div style="margin-top: 6px; display: flex; gap: 10px; font-size: 0.7rem; color: #64748b; font-weight: 600; flex-wrap: wrap;">
+                                <?php if ($hasRemSelesai): ?>
+                                    <?php
+                                    $rBenar = (int)($remInfo['jumlah_benar_remedial'] ?? 0);
+                                    $rSalah = (int)($remInfo['jumlah_salah_remedial'] ?? 0);
+                                    $rTotal = (int)($remInfo['jumlah_soal_remedial'] ?? ($rBenar + $rSalah));
+                                    ?>
+                                    <span><i class="fa-solid fa-circle-check" style="color: #0284c7;"></i> Remedial: <b style="color: #0369a1;"><?= $rBenar ?>/<?= $rTotal ?> Benar</b></span>
+                                    <span><i class="fa-solid fa-circle-xmark" style="color: #ef4444;"></i> Sisa Salah: <b style="color: #334155;"><?= $rSalah ?></b></span>
+                                    <span style="color: #94a3b8;">(Awal: <?= $jmlBenar ?> Benar)</span>
+                                <?php else: ?>
+                                    <span><i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Benar: <b style="color: #334155;"><?= $jmlBenar ?></b></span>
+                                    <span><i class="fa-solid fa-circle-xmark" style="color: #ef4444;"></i> Salah: <b style="color: #334155;"><?= $jmlSalah ?></b></span>
+                                    <span><i class="fa-solid fa-circle-minus" style="color: #94a3b8;"></i> Kosong: <b style="color: #334155;"><?= $jmlKosong ?></b></span>
+                                <?php endif; ?>
                             </div>
                         </div>
                         <div style="text-align: right; flex-shrink: 0;">
@@ -2329,10 +2340,21 @@ include 'header.php';
                                         <?php endif; ?>
                                     </div>
                                 </div>
-                                <div style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed #f1f5f9; display: flex; gap: 12px; font-size: 0.72rem; color: #64748b; font-weight: 600;">
-                                    <span><i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Benar: <b style="color: #334155;"><?= $jmlBenar ?></b></span>
-                                    <span><i class="fa-solid fa-circle-xmark" style="color: #ef4444;"></i> Salah: <b style="color: #334155;"><?= $jmlSalah ?></b></span>
-                                    <span><i class="fa-solid fa-circle-minus" style="color: #94a3b8;"></i> Kosong: <b style="color: #334155;"><?= $jmlKosong ?></b></span>
+                                <div style="margin-top: 10px; padding-top: 8px; border-top: 1px dashed #f1f5f9; display: flex; gap: 12px; font-size: 0.72rem; color: #64748b; font-weight: 600; flex-wrap: wrap;">
+                                    <?php if ($hasRemSelesai): ?>
+                                        <?php
+                                        $rBenar = (int)($remInfo['jumlah_benar_remedial'] ?? 0);
+                                        $rSalah = (int)($remInfo['jumlah_salah_remedial'] ?? 0);
+                                        $rTotal = (int)($remInfo['jumlah_soal_remedial'] ?? ($rBenar + $rSalah));
+                                        ?>
+                                        <span><i class="fa-solid fa-circle-check" style="color: #0284c7;"></i> Remedial: <b style="color: #0369a1;"><?= $rBenar ?>/<?= $rTotal ?> Benar</b></span>
+                                        <span><i class="fa-solid fa-circle-xmark" style="color: #ef4444;"></i> Sisa Salah: <b style="color: #334155;"><?= $rSalah ?></b></span>
+                                        <span style="color: #94a3b8;">(Awal: <?= $jmlBenar ?> Benar)</span>
+                                    <?php else: ?>
+                                        <span><i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Benar: <b style="color: #334155;"><?= $jmlBenar ?></b></span>
+                                        <span><i class="fa-solid fa-circle-xmark" style="color: #ef4444;"></i> Salah: <b style="color: #334155;"><?= $jmlSalah ?></b></span>
+                                        <span><i class="fa-solid fa-circle-minus" style="color: #94a3b8;"></i> Kosong: <b style="color: #334155;"><?= $jmlKosong ?></b></span>
+                                    <?php endif; ?>
                                 </div>
                             </div>
                         <?php endforeach; ?>
