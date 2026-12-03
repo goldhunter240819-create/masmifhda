@@ -1264,6 +1264,25 @@ try {
         ]);
     }
     $riwayatUjian = $stmtRiw->fetchAll(PDO::FETCH_ASSOC);
+    if (!empty($riwayatUjian)) {
+        $hasRemTblRiw = $core_db->query("SHOW TABLES LIKE 'cbt_remedial_peserta'")->fetchColumn();
+        if ($hasRemTblRiw) {
+            $riwPIds = array_values(array_filter(array_map(function($x) { return (int)($x['id'] ?? 0); }, $riwayatUjian)));
+            if (!empty($riwPIds)) {
+                $phR = implode(',', array_fill(0, count($riwPIds), '?'));
+                $stRemRiw = $core_db->prepare("SELECT * FROM cbt_remedial_peserta WHERE peserta_id IN ($phR) AND (mode IS NULL OR mode = 'remedial')");
+                $stRemRiw->execute($riwPIds);
+                $remRiwMap = [];
+                foreach ($stRemRiw->fetchAll(PDO::FETCH_ASSOC) as $rr) {
+                    $remRiwMap[(int)$rr['peserta_id']] = $rr;
+                }
+                foreach ($riwayatUjian as &$rRef) {
+                    $rRef['remedial_info'] = $remRiwMap[(int)($rRef['id'] ?? 0)] ?? null;
+                }
+                unset($rRef);
+            }
+        }
+    }
 } catch (\Exception $e) {}
 
 $page_title = 'CBT Ujian Siswa';
@@ -1701,7 +1720,11 @@ include 'header.php';
                 <!-- Daftar Ujian yang Telah Selesai Dikerjakan -->
                 <?php foreach ($riwayatUjian as $r): ?>
                     <?php
-                    $isTuntas = ((float)$r['nilai_akhir'] >= (float)($r['kkm'] ?? 75));
+                    $remInfo = $r['remedial_info'] ?? null;
+                    $hasRemSelesai = ($remInfo && ($remInfo['status'] ?? '') === 'Selesai');
+                    $hasRemAktif = ($remInfo && ($remInfo['status'] ?? '') !== 'Selesai');
+                    $nilaiEfektif = $hasRemSelesai ? (float)($remInfo['nilai_akhir'] ?? 0) : (float)($r['nilai_akhir'] ?? 0);
+                    $isTuntas = ($nilaiEfektif >= (float)($r['kkm'] ?? 75));
                     $jmlBenar = (int)($r['jumlah_benar'] ?? ($r['jml_benar'] ?? 0));
                     $jmlSalah = (int)($r['jumlah_salah'] ?? ($r['jml_salah'] ?? 0));
                     $jmlKosong = (int)($r['jumlah_tidak_jawab'] ?? ($r['jml_kosong'] ?? 0));
@@ -1712,13 +1735,18 @@ include 'header.php';
                     ?>
                     <div class="item-riwayat filter-selesai" style="background: white; border-radius: 14px; padding: 14px; margin-bottom: 10px; border-left: 4px solid <?= $isTuntas ? '#10b981' : '#ef4444' ?>; box-shadow: 0 2px 6px rgba(0,0,0,0.03); display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; border-right: 1px solid #f1f5f9; border-bottom: 1px solid #f1f5f9; transition: all 0.2s;">
                         <div style="min-width: 0; flex: 1; padding-right: 10px;">
-                            <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px;">
+                            <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px; flex-wrap: wrap;">
                                 <span style="font-size: 0.65rem; font-weight: 800; color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 8px; border-radius: 12px;">SUDAH MENGERJAKAN</span>
+                                <?php if ($hasRemSelesai): ?>
+                                    <span style="font-size: 0.65rem; font-weight: 800; color: #0369a1; background: #e0f2fe; border: 1px solid #bae6fd; padding: 1px 8px; border-radius: 12px;">REMEDIAL SELESAI</span>
+                                <?php elseif ($hasRemAktif): ?>
+                                    <span style="font-size: 0.65rem; font-weight: 800; color: #b45309; background: #fef3c7; border: 1px solid #fde68a; padding: 1px 8px; border-radius: 12px;">REMEDIAL DIBUKA</span>
+                                <?php endif; ?>
                             </div>
                             <div style="font-weight: 800; font-size: 0.9rem; color: #1e293b;"><?= htmlspecialchars($r['nama_ujian']) ?></div>
                             <div style="font-size: 0.74rem; color: #64748b; margin-top: 3px;">
                                 <span style="font-weight: 600; color: #334155;"><?= htmlspecialchars($r['mapel_nama']) ?></span> • 
-                                <span><?= date('d M Y, H:i', strtotime($r['waktu_selesai'])) ?> WIB</span>
+                                <span><?= date('d M Y, H:i', strtotime($hasRemSelesai && !empty($remInfo['waktu_selesai']) ? $remInfo['waktu_selesai'] : $r['waktu_selesai'])) ?> WIB</span>
                             </div>
                             <div style="margin-top: 6px; display: flex; gap: 10px; font-size: 0.7rem; color: #64748b; font-weight: 600;">
                                 <span><i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Benar: <b style="color: #334155;"><?= $jmlBenar ?></b></span>
@@ -1729,14 +1757,14 @@ include 'header.php';
                         <div style="text-align: right; flex-shrink: 0;">
                             <?php if ($showScoreToStudent): ?>
                                 <div style="font-size: 1.2rem; font-weight: 900; color: <?= $isTuntas ? '#10b981' : '#ef4444' ?>; line-height: 1;">
-                                    <?= number_format((float)$r['nilai_akhir'], 1) ?>
+                                    <?= number_format($nilaiEfektif, 1) ?>
                                 </div>
                                 <span style="font-size: 0.65rem; font-weight: 800; color: <?= $isTuntas ? '#059669' : '#dc2626' ?>;">
-                                    <?= $isTuntas ? 'TUNTAS' : 'REMEDIAL' ?>
+                                    <?= $hasRemSelesai ? ($isTuntas ? 'REMEDIAL TUNTAS' : 'REMEDIAL BELUM TUNTAS') : ($isTuntas ? 'TUNTAS' : 'REMEDIAL') ?>
                                 </span>
                             <?php else: ?>
-                                <div style="font-size: 0.88rem; font-weight: 900; color: <?= $isTuntas ? '#10b981' : '#ef4444' ?>;">
-                                    <?= $isTuntas ? '✓ TUNTAS' : '✕ REMEDIAL' ?>
+                                <div style="font-size: 0.85rem; font-weight: 900; color: <?= $isTuntas ? '#10b981' : '#ef4444' ?>;">
+                                    <?= $hasRemSelesai ? ($isTuntas ? '✓ REMEDIAL SELESAI • TUNTAS' : '✕ REMEDIAL SELESAI • BELUM TUNTAS') : ($isTuntas ? '✓ TUNTAS' : '✕ REMEDIAL') ?>
                                 </div>
                                 <span style="font-size: 0.65rem; color: #64748b; font-weight: 700;">
                                     KKM: <?= (int)($r['kkm'] ?? 75) ?>
@@ -2252,7 +2280,11 @@ include 'header.php';
                 <?php else: ?>
                     <div style="display: flex; flex-direction: column; gap: 12px;">
                         <?php foreach ($riwayatUjian as $r): 
-                            $isTuntas = ((float)($r['nilai_akhir'] ?? 0) >= (float)($r['kkm'] ?? 75));
+                            $remInfo = $r['remedial_info'] ?? null;
+                            $hasRemSelesai = ($remInfo && ($remInfo['status'] ?? '') === 'Selesai');
+                            $hasRemAktif = ($remInfo && ($remInfo['status'] ?? '') !== 'Selesai');
+                            $nilaiEfektif = $hasRemSelesai ? (float)($remInfo['nilai_akhir'] ?? 0) : (float)($r['nilai_akhir'] ?? 0);
+                            $isTuntas = ($nilaiEfektif >= (float)($r['kkm'] ?? 75));
                             $jmlBenar = (int)($r['jumlah_benar'] ?? ($r['jml_benar'] ?? 0));
                             $jmlSalah = (int)($r['jumlah_salah'] ?? ($r['jml_salah'] ?? 0));
                             $jmlKosong = (int)($r['jumlah_tidak_jawab'] ?? ($r['jml_kosong'] ?? 0));
@@ -2271,20 +2303,25 @@ include 'header.php';
                                             <span style="font-weight: 700; color: #2563eb; background: #eff6ff; padding: 2px 7px; border-radius: 6px; border: 1px solid #bfdbfe; font-size: 0.7rem;">
                                                 <?= htmlspecialchars($r['mapel_nama']) ?>
                                             </span>
-                                            <span>• <?= !empty($r['waktu_selesai']) ? date('d M Y, H:i', strtotime($r['waktu_selesai'])) . ' WIB' : 'Selesai' ?></span>
+                                            <?php if ($hasRemSelesai): ?>
+                                                <span style="font-weight: 800; color: #0369a1; background: #e0f2fe; padding: 2px 7px; border-radius: 6px; border: 1px solid #bae6fd; font-size: 0.68rem;">REMEDIAL SELESAI</span>
+                                            <?php elseif ($hasRemAktif): ?>
+                                                <span style="font-weight: 800; color: #b45309; background: #fef3c7; padding: 2px 7px; border-radius: 6px; border: 1px solid #fde68a; font-size: 0.68rem;">REMEDIAL DIBUKA</span>
+                                            <?php endif; ?>
+                                            <span>• <?= !empty($r['waktu_selesai']) ? date('d M Y, H:i', strtotime($hasRemSelesai && !empty($remInfo['waktu_selesai']) ? $remInfo['waktu_selesai'] : $r['waktu_selesai'])) . ' WIB' : 'Selesai' ?></span>
                                         </div>
                                     </div>
                                     <div style="text-align: right; flex-shrink: 0;">
                                         <?php if ($showScoreToStudent): ?>
                                             <div style="font-size: 1.25rem; font-weight: 900; color: <?= $isTuntas ? '#10b981' : '#ef4444' ?>; line-height: 1;">
-                                                <?= number_format((float)($r['nilai_akhir'] ?? 0), 1) ?>
+                                                <?= number_format($nilaiEfektif, 1) ?>
                                             </div>
                                             <span style="display: inline-block; margin-top: 3px; font-size: 0.65rem; font-weight: 800; padding: 1px 6px; border-radius: 4px; background: <?= $isTuntas ? '#ecfdf5' : '#fef2f2' ?>; color: <?= $isTuntas ? '#059669' : '#dc2626' ?>; border: 1px solid <?= $isTuntas ? '#a7f3d0' : '#fecaca' ?>;">
-                                                <?= $isTuntas ? 'TUNTAS' : 'REMEDIAL' ?>
+                                                <?= $hasRemSelesai ? ($isTuntas ? 'REMEDIAL TUNTAS' : 'REMEDIAL BELUM TUNTAS') : ($isTuntas ? 'TUNTAS' : 'REMEDIAL') ?>
                                             </span>
                                         <?php else: ?>
                                             <span style="display: inline-block; font-size: 0.72rem; font-weight: 800; background: <?= $isTuntas ? '#ecfdf5' : '#fef2f2' ?>; color: <?= $isTuntas ? '#059669' : '#dc2626' ?>; border: 1px solid <?= $isTuntas ? '#a7f3d0' : '#fecaca' ?>; padding: 3px 9px; border-radius: 6px;">
-                                                <?= $isTuntas ? '✓ TUNTAS' : '✕ REMEDIAL' ?>
+                                                <?= $hasRemSelesai ? ($isTuntas ? '✓ REMEDIAL SELESAI • TUNTAS' : '✕ REMEDIAL SELESAI • BELUM TUNTAS') : ($isTuntas ? '✓ TUNTAS' : '✕ REMEDIAL') ?>
                                             </span>
                                             <div style="font-size: 0.65rem; color: #64748b; font-weight: 700; margin-top: 3px;">
                                                 KKM: <?= (int)($r['kkm'] ?? 75) ?>
