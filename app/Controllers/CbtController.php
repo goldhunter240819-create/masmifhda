@@ -2927,7 +2927,7 @@ class CbtController {
             if ($hasScore) {
                 $totalSelesai++;
                 $rStat = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
-                $nilai = ($rStat && ($rStat['status'] ?? '') === 'Selesai') ? (float)$rStat['nilai_akhir'] : (float)$p['nilai_akhir'];
+                $nilai = ($rStat && ($rStat['status'] ?? '') === 'Selesai') ? max((float)$p['nilai_akhir'], (float)$rStat['nilai_akhir']) : (float)$p['nilai_akhir'];
                 $totalNilai += $nilai;
                 if ($nilai >= $kkmUjian) {
                     $tuntasCount++;
@@ -3037,7 +3037,7 @@ class CbtController {
                             $hasRemSelesai = ($remInfo && ($remInfo['status'] ?? '') === 'Selesai');
                             $nilaiMurni = (float)($p['nilai_akhir'] ?? 0);
                             $nilaiRemed = $hasRemSelesai ? (float)($remInfo['nilai_akhir'] ?? 0) : null;
-                            $nilaiTampil = $hasRemSelesai ? $nilaiRemed : $nilaiMurni;
+                            $nilaiTampil = $hasRemSelesai ? max($nilaiMurni, $nilaiRemed) : $nilaiMurni;
                             $isTuntas = ($canShowScore && $nilaiTampil >= $kkmUjian);
                             ?>
                             <?php if ($canShowScore): ?>
@@ -3102,15 +3102,6 @@ class CbtController {
                         <td style="text-align: right; white-space: nowrap;">
                             <?php if ($isSelesai || in_array($p['status_pengerjaan'] ?? '', ['Sedang Mengerjakan', 'Mengerjakan', 'Terkunci', 'Pelanggaran'])): ?>
                                 <div style="display:inline-flex; gap:5px; align-items:center; justify-content:flex-end;">
-                                <?php if ($isSelesai && $tidakJawab > 0 && empty($kosInfo)): ?>
-                                    <button type="button" class="e-btn" style="background: #0d9488; color: white; border: none; font-size: 0.74rem; font-weight: 800; padding: 6px 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Buka Hanya Soal yang Masih Kosong" onclick="bukaModalRemedial(<?php echo (int)($p['id'] ?? 0); ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>', 'kosong')">
-                                        <i data-lucide="file-plus-2" style="width: 12px; height: 12px;"></i> Kosong (<?php echo $tidakJawab; ?>)
-                                    </button>
-                                <?php elseif (!empty($kosInfo) && $kosInfo['status'] !== 'Selesai'): ?>
-                                    <button type="button" class="e-btn" style="background: #ccfbf1; color: #0f766e; border: 1px solid #99f6e4; font-size: 0.72rem; font-weight: 800; padding: 5px 9px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Hapus Sesi Lengkapi Soal Kosong" onclick="hapusRemedial(<?php echo (int)$kosInfo['id']; ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>')">
-                                        <i data-lucide="x" style="width: 12px; height: 12px;"></i> Kosong
-                                    </button>
-                                <?php endif; ?>
                                 <?php if ($isSelesai && !$isTuntas && empty($remInfo)): ?>
                                     <button type="button" class="e-btn" style="background: #f59e0b; color: white; border: none; font-size: 0.74rem; font-weight: 800; padding: 6px 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Buka Remedial (Hanya Soal Salah & Parsial)" onclick="bukaRemedialSatu(<?php echo (int)($p['id'] ?? 0); ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>')">
                                         <i data-lucide="refresh-cw" style="width: 12px; height: 12px;"></i> Remedial
@@ -3290,7 +3281,7 @@ class CbtController {
             if ($p['status_pengerjaan'] === 'Selesai') {
                 $totalSelesai++;
                 $remP = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
-                $nilai = ($remP && $remP['status'] === 'Selesai') ? (float)$remP['nilai_akhir'] : (float)$p['nilai_akhir'];
+                $nilai = ($remP && $remP['status'] === 'Selesai') ? max((float)$p['nilai_akhir'], (float)$remP['nilai_akhir']) : (float)$p['nilai_akhir'];
                 $totalNilai += $nilai;
                 if ($nilai > $maxScore) $maxScore = $nilai;
                 if ($nilai < $minScore) $minScore = $nilai;

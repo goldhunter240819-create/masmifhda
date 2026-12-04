@@ -629,7 +629,7 @@ $activeSortLabel = $sortLabels[$sort ?? 'nilai_desc'] ?? 'Nilai Tertinggi';
                     $remInfo = ($remedialMap ?? [])[(int)($p['id'] ?? 0)] ?? null;
                     $hasRemSelesai = ($remInfo && ($remInfo['status'] ?? '') === 'Selesai');
                     $nilaiRemedial = $hasRemSelesai ? (float)($remInfo['nilai_akhir'] ?? 0) : null;
-                    $nilaiFinal = $hasRemSelesai ? $nilaiRemedial : $nilaiAwal;
+                    $nilaiFinal = $hasRemSelesai ? max($nilaiAwal, $nilaiRemedial) : $nilaiAwal;
                     $isTuntas = ($nilaiFinal >= $kkmNilai);
                     $isKJ = (stripos($p['kelas_nama'] ?? '', 'Jauh') !== false || stripos($p['nama_siswa'] ?? '', 'Kelas Jauh') !== false);
 

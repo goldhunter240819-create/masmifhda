@@ -616,6 +616,17 @@ try {
         $output .= "Backfill presensi error: " . $e->getMessage() . "\n";
     }
 
+    // 3.11g Tutup semua sesi Lengkapi Soal Kosong yang belum selesai agar hanya Remedial yang aktif
+    try {
+        $hasRemTblK = $dbCore->query("SHOW TABLES LIKE 'cbt_remedial_peserta'")->fetchColumn();
+        if ($hasRemTblK) {
+            $delKosongCnt = $dbCore->exec("DELETE FROM cbt_remedial_peserta WHERE mode = 'kosong' AND status != 'Selesai'");
+            $output .= "Tutup sesi Soal Kosong belum selesai: {$delKosongCnt} sesi ditutup (hanya Remedial yang aktif).\n";
+        }
+    } catch (\Throwable $e) {
+        $output .= "Tutup Soal Kosong error: " . $e->getMessage() . "\n";
+    }
+
     $output .= "\nCBT Tables ensured, simulation attendance cleaned, and exam names synchronized.\n";
 } catch (\Throwable $e) {
     $output .= "\nCBT Tables ensure error: " . $e->getMessage() . "\n";

@@ -199,9 +199,6 @@ $active_menu = 'hasil';
                         </span>
                     </div>
                     <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-                        <button type="button" onclick="bukaModalRemedial(0, '', 'kosong')" class="e-btn" style="background: linear-gradient(135deg, #0d9488 0%, #0f766e 100%); color: #ffffff; border: none; padding: 6px 14px; font-size: 0.78rem; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 8px rgba(13,148,136,0.28); cursor: pointer;" title="Buka Hanya Soal yang Masih Kosong (Tanpa Cap KKM)">
-                            <i data-lucide="file-plus-2" style="width: 14px; height: 14px;"></i> Buka Soal Kosong
-                        </button>
                         <button type="button" onclick="bukaModalRemedial(0, '', 'remedial')" class="e-btn" style="background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%); color: #ffffff; border: none; padding: 6px 14px; font-size: 0.78rem; font-weight: 800; border-radius: 8px; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 2px 8px rgba(245,158,11,0.28); cursor: pointer;" title="Jadwalkan Remedial untuk Siswa di bawah KKM (Hanya Soal Salah, Kosong & Parsial)">
                             <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i> Buka Remedial (&lt; KKM)
                         </button>
@@ -325,7 +322,7 @@ $active_menu = 'hasil';
                                         $hasRemSelesai = ($remInfo && ($remInfo['status'] ?? '') === 'Selesai');
                                         $nilaiMurni = (float)($p['nilai_akhir'] ?? 0);
                                         $nilaiRemed = $hasRemSelesai ? (float)($remInfo['nilai_akhir'] ?? 0) : null;
-                                        $nilaiTampil = $hasRemSelesai ? $nilaiRemed : $nilaiMurni;
+                                        $nilaiTampil = $hasRemSelesai ? max($nilaiMurni, $nilaiRemed) : $nilaiMurni;
                                         $isTuntasRow = ($isSelesai && $nilaiTampil >= $kkmUjian);
                                         ?>
                                         <?php if ($isSelesai): ?>
@@ -387,15 +384,6 @@ $active_menu = 'hasil';
                                     <td style="text-align: right; white-space: nowrap;">
                                         <?php if ($isSelesai || in_array($p['status_pengerjaan'] ?? '', ['Sedang Mengerjakan', 'Mengerjakan', 'Terkunci', 'Pelanggaran'])): ?>
                                             <div style="display:inline-flex; gap:5px; align-items:center; justify-content:flex-end;">
-                                            <?php if ($isSelesai && $tidakJawab > 0 && empty($kosInfo)): ?>
-                                                <button type="button" class="e-btn" style="background: #0d9488; color: white; border: none; font-size: 0.74rem; font-weight: 800; padding: 6px 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Buka Hanya Soal yang Masih Kosong" onclick="bukaModalRemedial(<?php echo (int)($p['id'] ?? 0); ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>', 'kosong')">
-                                                    <i data-lucide="file-plus-2" style="width: 12px; height: 12px;"></i> Kosong (<?php echo $tidakJawab; ?>)
-                                                </button>
-                                            <?php elseif (!empty($kosInfo) && $kosInfo['status'] !== 'Selesai'): ?>
-                                                <button type="button" class="e-btn" style="background: #ccfbf1; color: #0f766e; border: 1px solid #99f6e4; font-size: 0.72rem; font-weight: 800; padding: 5px 9px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Hapus Sesi Lengkapi Soal Kosong" onclick="hapusRemedial(<?php echo (int)$kosInfo['id']; ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>')">
-                                                    <i data-lucide="x" style="width: 12px; height: 12px;"></i> Kosong
-                                                </button>
-                                            <?php endif; ?>
                                             <?php if ($isSelesai && !$isTuntas && empty($remInfo)): ?>
                                                 <button type="button" class="e-btn" style="background: #f59e0b; color: white; border: none; font-size: 0.74rem; font-weight: 800; padding: 6px 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Buka Remedial (Hanya Soal Salah & Parsial)" onclick="bukaRemedialSatu(<?php echo (int)($p['id'] ?? 0); ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>')">
                                                     <i data-lucide="refresh-cw" style="width: 12px; height: 12px;"></i> Remedial
