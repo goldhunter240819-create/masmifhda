@@ -319,22 +319,32 @@ $active_menu = 'hasil';
                                         <?php endif; ?>
                                     </td>
                                     <td>
+                                        <?php
+                                        $remInfo = ($remedialMap ?? [])[(int)($p['id'] ?? 0)] ?? null;
+                                        $kosInfo = ($kosongMap ?? [])[(int)($p['id'] ?? 0)] ?? null;
+                                        $hasRemSelesai = ($remInfo && ($remInfo['status'] ?? '') === 'Selesai');
+                                        $nilaiMurni = (float)($p['nilai_akhir'] ?? 0);
+                                        $nilaiRemed = $hasRemSelesai ? (float)($remInfo['nilai_akhir'] ?? 0) : null;
+                                        $nilaiTampil = $hasRemSelesai ? $nilaiRemed : $nilaiMurni;
+                                        $isTuntasRow = ($isSelesai && $nilaiTampil >= $kkmUjian);
+                                        ?>
                                         <?php if ($isSelesai): ?>
-                                        <div style="font-size: 1.25rem; font-weight: 900; color: <?php echo $isTuntas ? '#15803d' : '#b91c1c'; ?>;">
-                                            <?php echo number_format($p['nilai_akhir'], 1); ?>
+                                        <div style="font-size: 1.25rem; font-weight: 900; color: <?php echo $isTuntasRow ? '#15803d' : '#b91c1c'; ?>;">
+                                            <?php echo number_format($nilaiTampil, 1); ?>
                                         </div>
+                                        <?php if ($hasRemSelesai): ?>
+                                            <div style="font-size: 0.68rem; color: #64748b; font-weight: 700; margin-top: 2px;">
+                                                Murni: <?php echo number_format($nilaiMurni, 1); ?> • Remed: <span style="color:#0369a1;"><?php echo number_format($nilaiRemed, 1); ?></span>
+                                            </div>
+                                        <?php endif; ?>
                                         <?php else: ?>
                                         <span style="color: #94a3b8; font-size: 0.84rem; font-weight: 700;">-</span>
                                         <?php endif; ?>
                                     </td>
                                     <td>
-                                        <?php
-                                        $remInfo = ($remedialMap ?? [])[(int)($p['id'] ?? 0)] ?? null;
-                                        $kosInfo = ($kosongMap ?? [])[(int)($p['id'] ?? 0)] ?? null;
-                                        ?>
                                         <?php if ($isSelesai): ?>
-                                        <span style="font-size: 0.75rem; font-weight: 800; padding: 3px 10px; border-radius: 6px; <?php echo $isTuntas ? 'background:#dcfce7;color:#15803d;' : 'background:#fee2e2;color:#b91c1c;'; ?>">
-                                            <?php echo $isTuntas ? 'Tuntas' : 'Remedial'; ?>
+                                        <span style="font-size: 0.75rem; font-weight: 800; padding: 3px 10px; border-radius: 6px; <?php echo $isTuntasRow ? 'background:#dcfce7;color:#15803d;' : 'background:#fee2e2;color:#b91c1c;'; ?>">
+                                            <?php echo $hasRemSelesai ? ($isTuntasRow ? 'Tuntas (Rem)' : 'Remedial') : ($isTuntasRow ? 'Tuntas' : 'Remedial'); ?>
                                         </span>
                                         <?php if ($kosInfo): ?>
                                             <div style="margin-top:4px; font-size:0.7rem; font-weight:800; color:#0f766e; background:#ccfbf1; padding:2px 7px; border-radius:5px; display:inline-block;">

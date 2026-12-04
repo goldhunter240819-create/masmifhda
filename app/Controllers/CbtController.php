@@ -2892,29 +2892,6 @@ class CbtController {
             }
         }
 
-        // Hitung statistik nilai dari peserta yang sudah menyelesaikan ujian / memiliki perolehan nilai
-        $totalSelesai = 0;
-        $totalNilai = 0;
-        $tuntasCount = 0;
-        $jumlahRemedial = 0;
-
-        foreach ($pesertaList as $p) {
-            $hasScore = ($p['status_pengerjaan'] === 'Selesai' || (float)($p['nilai_akhir'] ?? 0) > 0 || !empty($p['jawaban_json']));
-            if ($hasScore) {
-                $totalSelesai++;
-                $nilai = (float)$p['nilai_akhir'];
-                $totalNilai += $nilai;
-                if ($nilai >= $kkmUjian) {
-                    $tuntasCount++;
-                } else {
-                    $jumlahRemedial++;
-                }
-            }
-        }
-
-        $rataRata = $totalSelesai > 0 ? ($totalNilai / $totalSelesai) : 0;
-        $persenTuntas = $totalSelesai > 0 ? round(($tuntasCount / $totalSelesai) * 100) : 0;
-
         // Muat data remedial & lengkapi soal kosong per peserta_id
         self::ensureRemedialTable($db);
         $remedialMap = [];
@@ -2938,6 +2915,30 @@ class CbtController {
                 }
             }
         } catch (\Throwable $e) {}
+
+        // Hitung statistik nilai dari peserta yang sudah menyelesaikan ujian (pakai nilai final jika sudah selesai remedial)
+        $totalSelesai = 0;
+        $totalNilai = 0;
+        $tuntasCount = 0;
+        $jumlahRemedial = 0;
+
+        foreach ($pesertaList as $p) {
+            $hasScore = ($p['status_pengerjaan'] === 'Selesai' || (float)($p['nilai_akhir'] ?? 0) > 0 || !empty($p['jawaban_json']));
+            if ($hasScore) {
+                $totalSelesai++;
+                $rStat = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
+                $nilai = ($rStat && ($rStat['status'] ?? '') === 'Selesai') ? (float)$rStat['nilai_akhir'] : (float)$p['nilai_akhir'];
+                $totalNilai += $nilai;
+                if ($nilai >= $kkmUjian) {
+                    $tuntasCount++;
+                } else {
+                    $jumlahRemedial++;
+                }
+            }
+        }
+
+        $rataRata = $totalSelesai > 0 ? ($totalNilai / $totalSelesai) : 0;
+        $persenTuntas = $totalSelesai > 0 ? round(($tuntasCount / $totalSelesai) * 100) : 0;
 
         $displayPesertaList = ($limit > 0 && count($pesertaList) > $limit) ? array_slice($pesertaList, 0, $limit) : $pesertaList;
 
@@ -3030,10 +3031,24 @@ class CbtController {
                             <?php endif; ?>
                         </td>
                         <td>
+                            <?php
+                            $remInfo = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
+                            $kosInfo = $kosongMap[(int)($p['id'] ?? 0)] ?? null;
+                            $hasRemSelesai = ($remInfo && ($remInfo['status'] ?? '') === 'Selesai');
+                            $nilaiMurni = (float)($p['nilai_akhir'] ?? 0);
+                            $nilaiRemed = $hasRemSelesai ? (float)($remInfo['nilai_akhir'] ?? 0) : null;
+                            $nilaiTampil = $hasRemSelesai ? $nilaiRemed : $nilaiMurni;
+                            $isTuntas = ($canShowScore && $nilaiTampil >= $kkmUjian);
+                            ?>
                             <?php if ($canShowScore): ?>
                             <div style="font-size: 1.25rem; font-weight: 900; color: <?php echo $isTuntas ? '#15803d' : '#b91c1c'; ?>;">
-                                <?php echo number_format($p['nilai_akhir'], 1); ?>
+                                <?php echo number_format($nilaiTampil, 1); ?>
                             </div>
+                            <?php if ($hasRemSelesai): ?>
+                                <div style="font-size: 0.68rem; color: #64748b; font-weight: 700; margin-top: 2px;">
+                                    Murni: <?php echo number_format($nilaiMurni, 1); ?> • Remed: <span style="color:#0369a1;"><?php echo number_format($nilaiRemed, 1); ?></span>
+                                </div>
+                            <?php endif; ?>
                             <?php if ($isSedangUjian): ?>
                                 <span style="font-size: 0.65rem; color: #0284c7; font-weight: 700;">(Sementara)</span>
                             <?php endif; ?>
@@ -3042,13 +3057,9 @@ class CbtController {
                             <?php endif; ?>
                         </td>
                         <td>
-                            <?php
-                            $remInfo = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
-                            $kosInfo = $kosongMap[(int)($p['id'] ?? 0)] ?? null;
-                            ?>
                             <?php if ($isSelesai): ?>
                             <span style="font-size: 0.75rem; font-weight: 800; padding: 3px 10px; border-radius: 6px; <?php echo $isTuntas ? 'background:#dcfce7;color:#15803d;' : 'background:#fee2e2;color:#b91c1c;'; ?>">
-                                <?php echo $isTuntas ? 'Tuntas' : 'Remedial'; ?>
+                                <?php echo $hasRemSelesai ? ($isTuntas ? 'Tuntas (Rem)' : 'Remedial') : ($isTuntas ? 'Tuntas' : 'Remedial'); ?>
                             </span>
                             <?php if ($kosInfo): ?>
                                 <div style="margin-top:4px; font-size:0.7rem; font-weight:800; color:#0f766e; background:#ccfbf1; padding:2px 7px; border-radius:5px; display:inline-block;">
