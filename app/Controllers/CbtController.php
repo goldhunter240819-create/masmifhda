@@ -10232,13 +10232,14 @@ class CbtController {
             $payload = json_decode($_POST['payload'], true);
         }
 
-        if (!$payload || (empty($payload['peserta']) && empty($payload['absensi']))) {
+        if (!$payload || (empty($payload['peserta']) && empty($payload['absensi']) && empty($payload['remedial_peserta']))) {
             echo json_encode(['success' => false, 'message' => 'Data hasil ujian kosong atau format tidak valid.']);
             exit;
         }
 
         $importedPeserta = 0;
         $importedAbsensi = 0;
+        $importedRemedial = 0;
 
         // 1. Simpan Peserta Ujian Lokal (Aman, tidak pernah menimpa nilai/jawaban yang sudah ada dengan data kosong/0)
         if (!empty($payload['peserta'])) {
@@ -10377,12 +10378,93 @@ class CbtController {
             }
         }
 
+        // 3. Simpan Data Remedial & Lengkapi Soal Kosong (cbt_remedial_peserta)
+        if (!empty($payload['remedial_peserta'])) {
+            self::ensureRemedialTable($db);
+            $stmtFindOnlineP = $db->prepare("SELECT id FROM cbt_peserta WHERE ujian_id = ? AND ((nis = ? AND ? != '') OR (siswa_id IS NOT NULL AND siswa_id = ?)) ORDER BY (status_pengerjaan = 'Selesai') DESC, id DESC LIMIT 1");
+            $stmtChkRem = $db->prepare("SELECT id, status, nilai_akhir FROM cbt_remedial_peserta WHERE peserta_id = ? AND mode = ? LIMIT 1");
+            $stmtInsRem = $db->prepare("
+                INSERT INTO cbt_remedial_peserta
+                (ujian_id, peserta_id, mode, siswa_id, nis, nama_siswa, kelas_nama, soal_ids_json, jumlah_soal_awal, jumlah_soal_remedial, poin_awal_benar, total_bobot_ujian, nilai_awal, kkm, cap_kkm, durasi_menit, status, waktu_mulai, waktu_selesai, jawaban_json, jumlah_benar_remedial, jumlah_salah_remedial, nilai_remedial_murni, nilai_gabungan, nilai_akhir)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ON DUPLICATE KEY UPDATE
+                    soal_ids_json = VALUES(soal_ids_json),
+                    jumlah_soal_awal = VALUES(jumlah_soal_awal),
+                    jumlah_soal_remedial = VALUES(jumlah_soal_remedial),
+                    poin_awal_benar = VALUES(poin_awal_benar),
+                    total_bobot_ujian = VALUES(total_bobot_ujian),
+                    nilai_awal = VALUES(nilai_awal),
+                    kkm = VALUES(kkm),
+                    cap_kkm = VALUES(cap_kkm),
+                    durasi_menit = VALUES(durasi_menit),
+                    status = VALUES(status),
+                    waktu_mulai = COALESCE(VALUES(waktu_mulai), waktu_mulai),
+                    waktu_selesai = COALESCE(VALUES(waktu_selesai), waktu_selesai),
+                    jawaban_json = COALESCE(NULLIF(VALUES(jawaban_json), ''), jawaban_json),
+                    jumlah_benar_remedial = VALUES(jumlah_benar_remedial),
+                    jumlah_salah_remedial = VALUES(jumlah_salah_remedial),
+                    nilai_remedial_murni = VALUES(nilai_remedial_murni),
+                    nilai_gabungan = VALUES(nilai_gabungan),
+                    nilai_akhir = VALUES(nilai_akhir)
+            ");
+
+            foreach ($payload['remedial_peserta'] as $rem) {
+                try {
+                    $uId = (int)($rem['ujian_id'] ?? 0);
+                    $nis = trim((string)($rem['nis'] ?? ''));
+                    $sId = !empty($rem['siswa_id']) ? (int)$rem['siswa_id'] : null;
+                    $remMode = (($rem['mode'] ?? 'remedial') === 'kosong') ? 'kosong' : 'remedial';
+                    if ($uId <= 0) continue;
+
+                    $stmtFindOnlineP->execute([$uId, $nis, $nis, $sId ?: -1]);
+                    $onlinePesertaId = (int)$stmtFindOnlineP->fetchColumn();
+                    if ($onlinePesertaId <= 0) continue;
+
+                    $stmtChkRem->execute([$onlinePesertaId, $remMode]);
+                    $exRem = $stmtChkRem->fetch(PDO::FETCH_ASSOC);
+                    if ($exRem && ($exRem['status'] ?? '') === 'Selesai' && ($rem['status'] ?? '') !== 'Selesai') {
+                        continue;
+                    }
+
+                    $stmtInsRem->execute([
+                        $uId,
+                        $onlinePesertaId,
+                        $remMode,
+                        $sId,
+                        $nis,
+                        $rem['nama_siswa'] ?? '',
+                        $rem['kelas_nama'] ?? '',
+                        $rem['soal_ids_json'] ?? '[]',
+                        (int)($rem['jumlah_soal_awal'] ?? 0),
+                        (int)($rem['jumlah_soal_remedial'] ?? 0),
+                        (float)($rem['poin_awal_benar'] ?? 0),
+                        (float)($rem['total_bobot_ujian'] ?? 0),
+                        (float)($rem['nilai_awal'] ?? 0),
+                        (int)($rem['kkm'] ?? 75),
+                        (int)($rem['cap_kkm'] ?? 1),
+                        (int)($rem['durasi_menit'] ?? 45),
+                        $rem['status'] ?? 'Terjadwal',
+                        $rem['waktu_mulai'] ?? null,
+                        $rem['waktu_selesai'] ?? null,
+                        $rem['jawaban_json'] ?? null,
+                        (int)($rem['jumlah_benar_remedial'] ?? 0),
+                        (int)($rem['jumlah_salah_remedial'] ?? 0),
+                        (float)($rem['nilai_remedial_murni'] ?? 0),
+                        (float)($rem['nilai_gabungan'] ?? 0),
+                        (float)($rem['nilai_akhir'] ?? 0)
+                    ]);
+                    $importedRemedial++;
+                } catch (\Throwable $e) {}
+            }
+        }
+
         echo json_encode([
             'success' => true,
             'message' => "Berhasil mengintegrasikan hasil ujian lokal ke Server Pusat!",
             'details' => [
                 'peserta' => $importedPeserta,
-                'absensi' => $importedAbsensi
+                'absensi' => $importedAbsensi,
+                'remedial' => $importedRemedial
             ]
         ]);
         exit;
@@ -10404,19 +10486,29 @@ class CbtController {
         // Ambil hanya data pengerjaan/nilai yang aktif atau selesai (hemat bandwidth & cepat)
         $peserta = $db->query("SELECT * FROM cbt_peserta WHERE status_pengerjaan IN ('Selesai', 'Mengerjakan', 'Sedang Mengerjakan', 'Terkunci', 'Pelanggaran') OR nilai_akhir > 0 OR (jawaban_json IS NOT NULL AND jawaban_json != '') ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
 
-        if (empty($peserta)) {
+        $remedialRows = [];
+        try {
+            if ($db->query("SHOW TABLES LIKE 'cbt_remedial_peserta'")->fetchColumn()) {
+                $remedialRows = $db->query("SELECT * FROM cbt_remedial_peserta ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
+            }
+        } catch (\Throwable $e) {}
+
+        if (empty($peserta) && empty($remedialRows)) {
             echo json_encode(['success' => false, 'message' => 'Belum ada data pengerjaan atau nilai ujian siswa di server lokal ini.']);
             exit;
         }
 
-        $chunks = array_chunk($peserta, 150);
-        $totalSent = 0;
-        foreach ($chunks as $chunkIdx => $chunkRows) {
-            $payload = [
-                'peserta' => $chunkRows,
-                'sent_at' => date('Y-m-d H:i:s')
-            ];
+        $batches = [];
+        foreach (array_chunk($peserta, 150) as $chk) {
+            $batches[] = ['peserta' => $chk, 'sent_at' => date('Y-m-d H:i:s')];
+        }
+        foreach (array_chunk($remedialRows, 150) as $rChk) {
+            $batches[] = ['remedial_peserta' => $rChk, 'sent_at' => date('Y-m-d H:i:s')];
+        }
 
+        $totalSent = 0;
+        $totalRemSent = 0;
+        foreach ($batches as $chunkIdx => $payload) {
             $ch = curl_init($targetEndpoint);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($ch, CURLOPT_POST, true);
@@ -10447,13 +10539,14 @@ class CbtController {
                 ]);
                 exit;
             }
-            $totalSent += (int)($data['details']['peserta'] ?? count($chunkRows));
+            $totalSent += (int)($data['details']['peserta'] ?? 0);
+            $totalRemSent += (int)($data['details']['remedial'] ?? 0);
         }
 
         echo json_encode([
             'success' => true,
-            'message' => "Hasil ujian ({$totalSent} nilai siswa dalam " . count($chunks) . " batch) berhasil terkirim dan tersinkronisasi di Server Pusat!",
-            'details' => ['peserta' => $totalSent]
+            'message' => "Hasil ujian ({$totalSent} nilai siswa & {$totalRemSent} data remedial/kosong dalam " . count($batches) . " batch) berhasil terkirim dan tersinkronisasi di Server Pusat!",
+            'details' => ['peserta' => $totalSent, 'remedial' => $totalRemSent]
         ]);
         exit;
     }
