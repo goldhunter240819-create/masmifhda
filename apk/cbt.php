@@ -1733,7 +1733,7 @@ include 'header.php';
                         $jmlKosong = $totSoalRiw - ($jmlBenar + $jmlSalah);
                     }
                     ?>
-                    <div class="item-riwayat filter-selesai" style="background: white; border-radius: 14px; padding: 14px; margin-bottom: 10px; border-left: 4px solid <?= $isTuntas ? '#10b981' : '#ef4444' ?>; box-shadow: 0 2px 6px rgba(0,0,0,0.03); display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; border-right: 1px solid #f1f5f9; border-bottom: 1px solid #f1f5f9; transition: all 0.2s;">
+                    <div class="item-riwayat filter-selesai" style="background: white; border-radius: 14px; padding: 14px; margin-bottom: 10px; border-left: 4px solid <?= ($hasRemSelesai && $isTuntas) ? '#f59e0b' : ($isTuntas ? '#10b981' : '#ef4444') ?>; box-shadow: 0 2px 6px rgba(0,0,0,0.03); display: flex; justify-content: space-between; align-items: center; border-top: 1px solid #f1f5f9; border-right: 1px solid #f1f5f9; border-bottom: 1px solid #f1f5f9; transition: all 0.2s;">
                         <div style="min-width: 0; flex: 1; padding-right: 10px;">
                             <div style="display: flex; align-items: center; gap: 6px; margin-bottom: 3px; flex-wrap: wrap;">
                                 <span style="font-size: 0.65rem; font-weight: 800; color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0; padding: 1px 8px; border-radius: 12px;">SUDAH MENGERJAKAN</span>
@@ -1766,15 +1766,21 @@ include 'header.php';
                             </div>
                         </div>
                         <div style="text-align: right; flex-shrink: 0;">
+                            <?php $clrStat = ($hasRemSelesai && $isTuntas) ? '#d97706' : ($isTuntas ? '#10b981' : '#ef4444'); ?>
                             <?php if ($showScoreToStudent): ?>
-                                <div style="font-size: 1.2rem; font-weight: 900; color: <?= $isTuntas ? '#10b981' : '#ef4444' ?>; line-height: 1;">
+                                <div style="font-size: 1.2rem; font-weight: 900; color: <?= $clrStat ?>; line-height: 1;">
                                     <?= number_format($nilaiEfektif, 1) ?>
                                 </div>
-                                <span style="font-size: 0.65rem; font-weight: 800; color: <?= $isTuntas ? '#059669' : '#dc2626' ?>;">
+                                <span style="display:inline-block; margin-top:3px; font-size: 0.65rem; font-weight: 800; padding: 1px 6px; border-radius: 5px; <?= ($hasRemSelesai && $isTuntas) ? 'background:#fffbeb; color:#b45309; border:1px solid #fde68a;' : ('color:' . ($isTuntas ? '#059669' : '#dc2626') . ';') ?>">
                                     <?= $hasRemSelesai ? ($isTuntas ? 'REMEDIAL TUNTAS' : 'REMEDIAL BELUM TUNTAS') : ($isTuntas ? 'TUNTAS' : 'REMEDIAL') ?>
                                 </span>
+                                <?php if ($hasRemSelesai): ?>
+                                    <div style="font-size: 0.64rem; color: #64748b; font-weight: 700; margin-top: 2px;">
+                                        Murni: <?= number_format((float)($r['nilai_akhir'] ?? 0), 1) ?>
+                                    </div>
+                                <?php endif; ?>
                             <?php else: ?>
-                                <div style="font-size: 0.85rem; font-weight: 900; color: <?= $isTuntas ? '#10b981' : '#ef4444' ?>;">
+                                <div style="font-size: 0.85rem; font-weight: 900; color: <?= $clrStat ?>;">
                                     <?= $hasRemSelesai ? ($isTuntas ? '✓ REMEDIAL SELESAI • TUNTAS' : '✕ REMEDIAL SELESAI • BELUM TUNTAS') : ($isTuntas ? '✓ TUNTAS' : '✕ REMEDIAL') ?>
                                 </div>
                                 <span style="font-size: 0.65rem; color: #64748b; font-weight: 700;">
@@ -2304,7 +2310,7 @@ include 'header.php';
                                 $jmlKosong = $totSoalRiw - ($jmlBenar + $jmlSalah);
                             }
                         ?>
-                            <div style="background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 13px 15px; border-left: 4px solid <?= $isTuntas ? '#10b981' : '#ef4444' ?>; box-shadow: 0 1px 4px rgba(0,0,0,0.03);">
+                            <div style="background: #ffffff; border: 1.5px solid #e2e8f0; border-radius: 14px; padding: 13px 15px; border-left: 4px solid <?= ($hasRemSelesai && $isTuntas) ? '#f59e0b' : ($isTuntas ? '#10b981' : '#ef4444') ?>; box-shadow: 0 1px 4px rgba(0,0,0,0.03);">
                                 <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 10px;">
                                     <div style="min-width: 0; flex: 1;">
                                         <div style="font-weight: 800; font-size: 0.9rem; color: #0f172a; line-height: 1.3;">
@@ -2323,15 +2329,21 @@ include 'header.php';
                                         </div>
                                     </div>
                                     <div style="text-align: right; flex-shrink: 0;">
+                                        <?php $clrStatM = ($hasRemSelesai && $isTuntas) ? '#d97706' : ($isTuntas ? '#10b981' : '#ef4444'); ?>
                                         <?php if ($showScoreToStudent): ?>
-                                            <div style="font-size: 1.25rem; font-weight: 900; color: <?= $isTuntas ? '#10b981' : '#ef4444' ?>; line-height: 1;">
+                                            <div style="font-size: 1.25rem; font-weight: 900; color: <?= $clrStatM ?>; line-height: 1;">
                                                 <?= number_format($nilaiEfektif, 1) ?>
                                             </div>
-                                            <span style="display: inline-block; margin-top: 3px; font-size: 0.65rem; font-weight: 800; padding: 1px 6px; border-radius: 4px; background: <?= $isTuntas ? '#ecfdf5' : '#fef2f2' ?>; color: <?= $isTuntas ? '#059669' : '#dc2626' ?>; border: 1px solid <?= $isTuntas ? '#a7f3d0' : '#fecaca' ?>;">
+                                            <span style="display: inline-block; margin-top: 3px; font-size: 0.65rem; font-weight: 800; padding: 1px 6px; border-radius: 4px; background: <?= ($hasRemSelesai && $isTuntas) ? '#fffbeb' : ($isTuntas ? '#ecfdf5' : '#fef2f2') ?>; color: <?= ($hasRemSelesai && $isTuntas) ? '#b45309' : ($isTuntas ? '#059669' : '#dc2626') ?>; border: 1px solid <?= ($hasRemSelesai && $isTuntas) ? '#fde68a' : ($isTuntas ? '#a7f3d0' : '#fecaca') ?>;">
                                                 <?= $hasRemSelesai ? ($isTuntas ? 'REMEDIAL TUNTAS' : 'REMEDIAL BELUM TUNTAS') : ($isTuntas ? 'TUNTAS' : 'REMEDIAL') ?>
                                             </span>
+                                            <?php if ($hasRemSelesai): ?>
+                                                <div style="font-size: 0.64rem; color: #64748b; font-weight: 700; margin-top: 2px;">
+                                                    Murni: <?= number_format((float)($r['nilai_akhir'] ?? 0), 1) ?>
+                                                </div>
+                                            <?php endif; ?>
                                         <?php else: ?>
-                                            <span style="display: inline-block; font-size: 0.72rem; font-weight: 800; background: <?= $isTuntas ? '#ecfdf5' : '#fef2f2' ?>; color: <?= $isTuntas ? '#059669' : '#dc2626' ?>; border: 1px solid <?= $isTuntas ? '#a7f3d0' : '#fecaca' ?>; padding: 3px 9px; border-radius: 6px;">
+                                            <span style="display: inline-block; font-size: 0.72rem; font-weight: 800; background: <?= ($hasRemSelesai && $isTuntas) ? '#fffbeb' : ($isTuntas ? '#ecfdf5' : '#fef2f2') ?>; color: <?= ($hasRemSelesai && $isTuntas) ? '#b45309' : ($isTuntas ? '#059669' : '#dc2626') ?>; border: 1px solid <?= ($hasRemSelesai && $isTuntas) ? '#fde68a' : ($isTuntas ? '#a7f3d0' : '#fecaca') ?>; padding: 3px 9px; border-radius: 6px;">
                                                 <?= $hasRemSelesai ? ($isTuntas ? '✓ REMEDIAL SELESAI • TUNTAS' : '✕ REMEDIAL SELESAI • BELUM TUNTAS') : ($isTuntas ? '✓ TUNTAS' : '✕ REMEDIAL') ?>
                                             </span>
                                             <div style="font-size: 0.65rem; color: #64748b; font-weight: 700; margin-top: 3px;">
