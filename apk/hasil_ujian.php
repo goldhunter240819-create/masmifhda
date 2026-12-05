@@ -298,6 +298,25 @@ try {
     $pesertaList = $stmtP->fetchAll(PDO::FETCH_ASSOC);
 } catch (\Exception $e) {}
 
+// Muat data remedial (jika tabel tersedia)
+$remedialMap = [];
+try {
+    $hasRemTblG = $core_db->query("SHOW TABLES LIKE 'cbt_remedial_peserta'")->fetchColumn();
+    if ($hasRemTblG && !empty($pesertaList)) {
+        $pIdsG = array_values(array_filter(array_map(fn($x) => (int)($x['id'] ?? 0), $pesertaList)));
+        if (!empty($pIdsG)) {
+            foreach (array_chunk($pIdsG, 300) as $chk) {
+                $ph = implode(',', array_fill(0, count($chk), '?'));
+                $stRemG = $core_db->prepare("SELECT * FROM cbt_remedial_peserta WHERE peserta_id IN ($ph) AND (mode IS NULL OR mode = 'remedial')");
+                $stRemG->execute($chk);
+                foreach ($stRemG->fetchAll(PDO::FETCH_ASSOC) as $rr) {
+                    $remedialMap[(int)$rr['peserta_id']] = $rr;
+                }
+            }
+        }
+    }
+} catch (\Throwable $e) {}
+
 // KKM Ujian
 $kkm = !empty($pesertaList) ? (int)($pesertaList[0]['kkm_ujian'] ?? 75) : (int)($paket['kkm'] ?? 75);
 
@@ -308,14 +327,23 @@ $totalSelesai = count($selesaiList);
 $totalMengerjakan = count(array_filter($pesertaList, fn($p) => in_array($p['status_pengerjaan'], ['Mengerjakan', 'Sedang Mengerjakan'])));
 $totalTerkunci = count(array_filter($pesertaList, fn($p) => in_array($p['status_pengerjaan'], ['Terkunci', 'Pelanggaran'])));
 
-$nilaiArr = array_map(fn($p) => (float)$p['nilai_akhir'], $selesaiList);
+$getNilaiEfektif = function($p) use ($remedialMap) {
+    $murni = (float)($p['nilai_akhir'] ?? 0);
+    $rem = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
+    if ($rem && ($rem['status'] ?? '') === 'Selesai') {
+        return max($murni, (float)($rem['nilai_akhir'] ?? 0));
+    }
+    return $murni;
+};
+
+$nilaiArr = array_map($getNilaiEfektif, $selesaiList);
 $avgNilai = !empty($nilaiArr) ? (array_sum($nilaiArr) / count($nilaiArr)) : 0;
 $maxNilai = !empty($nilaiArr) ? max($nilaiArr) : 0;
 $minNilai = !empty($nilaiArr) ? min($nilaiArr) : 0;
 
 $tuntasCount = 0;
 foreach ($selesaiList as $sp) {
-    if ((float)$sp['nilai_akhir'] >= $kkm) {
+    if ($getNilaiEfektif($sp) >= $kkm) {
         $tuntasCount++;
     }
 }
@@ -651,16 +679,20 @@ include 'header.php';
             $isSelesai = ($p['status_pengerjaan'] === 'Selesai');
             $isTerkunci = in_array($p['status_pengerjaan'], ['Terkunci', 'Pelanggaran']);
             $isMengerjakan = in_array($p['status_pengerjaan'], ['Mengerjakan', 'Sedang Mengerjakan']);
-            $nilai = (float)($p['nilai_akhir'] ?? 0);
+            $remInfo = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
+            $hasRemSelesai = ($remInfo && ($remInfo['status'] ?? '') === 'Selesai');
+            $nilaiMurni = (float)($p['nilai_akhir'] ?? 0);
+            $nilaiRemed = $hasRemSelesai ? (float)($remInfo['nilai_akhir'] ?? 0) : null;
+            $nilai = $hasRemSelesai ? max($nilaiMurni, $nilaiRemed) : $nilaiMurni;
             $isTuntas = ($nilai >= $kkm);
 
             $initial = strtoupper(substr(preg_replace('/[^a-zA-Z]/', '', $p['nama_siswa'] ?: 'S'), 0, 2));
             ?>
-            <div class="student-card">
+            <div class="student-card" style="<?= ($isSelesai && $hasRemSelesai && $isTuntas) ? 'border-left: 4px solid #f59e0b;' : '' ?>">
                 <div style="display: flex; justify-content: space-between; align-items: center;">
                     <!-- Avatar & Info Siswa -->
                     <div style="display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; padding-right: 10px;">
-                        <div style="width: 42px; height: 42px; border-radius: 12px; background: <?= $isSelesai ? ($isTuntas ? '#ecfdf5' : '#fef2f2') : '#f8fafc' ?>; color: <?= $isSelesai ? ($isTuntas ? '#059669' : '#dc2626') : '#475569' ?>; border: 1.5px solid <?= $isSelesai ? ($isTuntas ? '#a7f3d0' : '#fecaca') : '#e2e8f0' ?>; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 0.85rem; flex-shrink: 0;">
+                        <div style="width: 42px; height: 42px; border-radius: 12px; background: <?= $isSelesai ? (($hasRemSelesai && $isTuntas) ? '#fffbeb' : ($isTuntas ? '#ecfdf5' : '#fef2f2')) : '#f8fafc' ?>; color: <?= $isSelesai ? (($hasRemSelesai && $isTuntas) ? '#d97706' : ($isTuntas ? '#059669' : '#dc2626')) : '#475569' ?>; border: 1.5px solid <?= $isSelesai ? (($hasRemSelesai && $isTuntas) ? '#fde68a' : ($isTuntas ? '#a7f3d0' : '#fecaca')) : '#e2e8f0' ?>; display: flex; align-items: center; justify-content: center; font-weight: 900; font-size: 0.85rem; flex-shrink: 0;">
                             <?= $initial ?>
                         </div>
                         <div style="min-width: 0; flex: 1;">
@@ -675,6 +707,11 @@ include 'header.php';
                                     <?= htmlspecialchars($p['kelas_nama'] ?: 'Umum') ?>
                                     <?= $isKJ ? ' &bull; KJ' : '' ?>
                                 </span>
+                                <?php if ($remInfo && !$hasRemSelesai): ?>
+                                    <span style="background: #fffbeb; color: #b45309; border: 1px solid #fde68a; padding: 1px 6px; border-radius: 4px; font-weight: 800;">
+                                        Rem: <?= htmlspecialchars($remInfo['status']) ?>
+                                    </span>
+                                <?php endif; ?>
                             </div>
                         </div>
                     </div>
@@ -682,11 +719,16 @@ include 'header.php';
                     <!-- Badge Nilai / Status -->
                     <div>
                         <?php if ($isSelesai): ?>
-                            <div class="score-badge <?= $isTuntas ? 'score-tuntas' : 'score-remedial' ?>">
+                            <div class="score-badge <?= $isTuntas ? 'score-tuntas' : 'score-remedial' ?>" style="<?= ($hasRemSelesai && $isTuntas) ? 'background:#fffbeb; color:#b45309; border:1px solid #fde68a;' : '' ?>">
                                 <span><?= number_format($nilai, 1) ?></span>
                                 <span style="font-size: 0.55rem; font-weight: 800; text-transform: uppercase; margin-top: 2px;">
-                                    <?= $isTuntas ? 'Tuntas' : 'Remedial' ?>
+                                    <?= $hasRemSelesai ? ($isTuntas ? 'Rem. Tuntas' : 'Remedial') : ($isTuntas ? 'Tuntas' : 'Remedial') ?>
                                 </span>
+                                <?php if ($hasRemSelesai): ?>
+                                    <span style="font-size: 0.54rem; font-weight: 700; color: #64748b; margin-top: 1px;">
+                                        Murni: <?= number_format($nilaiMurni, 1) ?>
+                                    </span>
+                                <?php endif; ?>
                             </div>
                         <?php elseif ($isTerkunci): ?>
                             <div class="score-badge score-remedial" style="font-size: 0.82rem; padding: 6px 8px;">
@@ -703,10 +745,20 @@ include 'header.php';
                 </div>
 
                 <!-- Detail Rincian Pengerjaan -->
-                <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #e2e8f0; font-size: 0.72rem; color: #64748b;">
-                    <div style="display: flex; gap: 10px;">
-                        <span><i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Benar: <b><?= (int)($p['jumlah_benar'] ?? 0) ?></b></span>
-                        <span><i class="fa-solid fa-circle-xmark" style="color: #ef4444;"></i> Salah: <b><?= (int)($p['jumlah_salah'] ?? 0) ?></b></span>
+                <div style="display: flex; align-items: center; justify-content: space-between; margin-top: 10px; padding-top: 8px; border-top: 1px dashed #e2e8f0; font-size: 0.72rem; color: #64748b; flex-wrap: wrap; gap: 6px;">
+                    <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                        <?php if ($hasRemSelesai): ?>
+                            <?php
+                            $rB = (int)($remInfo['jumlah_benar_remedial'] ?? 0);
+                            $rS = (int)($remInfo['jumlah_salah_remedial'] ?? 0);
+                            $rT = (int)($remInfo['jumlah_soal_remedial'] ?? ($rB + $rS));
+                            ?>
+                            <span><i class="fa-solid fa-circle-check" style="color: #0284c7;"></i> Remedial: <b style="color:#0369a1;"><?= $rB ?>/<?= $rT ?> Benar</b></span>
+                            <span>(Awal: <b><?= (int)($p['jumlah_benar'] ?? 0) ?></b> Benar)</span>
+                        <?php else: ?>
+                            <span><i class="fa-solid fa-circle-check" style="color: #10b981;"></i> Benar: <b><?= (int)($p['jumlah_benar'] ?? 0) ?></b></span>
+                            <span><i class="fa-solid fa-circle-xmark" style="color: #ef4444;"></i> Salah: <b><?= (int)($p['jumlah_salah'] ?? 0) ?></b></span>
+                        <?php endif; ?>
                     </div>
 
                     <div>

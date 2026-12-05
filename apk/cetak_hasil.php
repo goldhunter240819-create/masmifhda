@@ -264,6 +264,25 @@ if ($isKJTab) {
 
 $kkmUjian = (int)($currentUjian['kkm'] ?? 75);
 
+// Muat data remedial untuk Excel & PDF
+$remedialMap = [];
+try {
+    $hasRemTblC = $core_db->query("SHOW TABLES LIKE 'cbt_remedial_peserta'")->fetchColumn();
+    if ($hasRemTblC && !empty($pesertaList)) {
+        $pIdsC = array_values(array_filter(array_map(fn($x) => (int)($x['id'] ?? 0), $pesertaList)));
+        if (!empty($pIdsC)) {
+            foreach (array_chunk($pIdsC, 300) as $chk) {
+                $ph = implode(',', array_fill(0, count($chk), '?'));
+                $stRemC = $core_db->prepare("SELECT * FROM cbt_remedial_peserta WHERE peserta_id IN ($ph) AND (mode IS NULL OR mode = 'remedial')");
+                $stRemC->execute($chk);
+                foreach ($stRemC->fetchAll(PDO::FETCH_ASSOC) as $rr) {
+                    $remedialMap[(int)$rr['peserta_id']] = $rr;
+                }
+            }
+        }
+    }
+} catch (\Throwable $e) {}
+
 // Hitung statistik nilai
 $totalSelesai = 0;
 $totalNilai = 0;
@@ -274,7 +293,8 @@ $minScore = 100;
 foreach ($pesertaList as $p) {
     if ($p['status_pengerjaan'] === 'Selesai') {
         $totalSelesai++;
-        $nilai = (float)$p['nilai_akhir'];
+        $remC = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
+        $nilai = ($remC && ($remC['status'] ?? '') === 'Selesai') ? max((float)$p['nilai_akhir'], (float)$remC['nilai_akhir']) : (float)$p['nilai_akhir'];
         $totalNilai += $nilai;
         if ($nilai > $maxScore) $maxScore = $nilai;
         if ($nilai < $minScore) $minScore = $nilai;
@@ -312,7 +332,7 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
     
     echo "<table>";
     echo "<thead><tr>";
-    echo "<th>No</th><th>No Peserta / NIS</th><th>Nama Lengkap Siswa</th><th>Kelas</th><th>Benar</th><th>Salah</th><th>Tidak Dijawab</th><th>Nilai Akhir</th><th>Ketuntasan</th>";
+    echo "<th>No</th><th>No Peserta / NIS</th><th>Nama Lengkap Siswa</th><th>Kelas</th><th>Benar</th><th>Salah</th><th>Tidak Dijawab</th><th>Nilai Awal</th><th>Remedial</th><th>Nilai Akhir</th><th>Ketuntasan</th>";
     echo "</tr></thead><tbody>";
     
     foreach ($pesertaList as $idx => $p) {
@@ -324,8 +344,12 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
         if ($tidakJawab == 0 && ($benar + $salah) < $totalSoal) {
             $tidakJawab = $totalSoal - ($benar + $salah);
         }
-        $nilai = (float)($p['nilai_akhir'] ?? 0);
-        $status = ($p['status_pengerjaan'] === 'Selesai') ? ($nilai >= $kkmUjian ? 'TUNTAS' : 'REMEDIAL') : ($p['status_pengerjaan'] ?? 'Belum Ujian');
+        $nilaiAwal = (float)($p['nilai_akhir'] ?? 0);
+        $remC = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
+        $hasRemC = ($remC && ($remC['status'] ?? '') === 'Selesai');
+        $nilaiRem = $hasRemC ? (float)($remC['nilai_akhir'] ?? 0) : null;
+        $nilai = $hasRemC ? max($nilaiAwal, $nilaiRem) : $nilaiAwal;
+        $status = ($p['status_pengerjaan'] === 'Selesai') ? ($hasRemC && $nilai >= $kkmUjian ? 'TUNTAS (REM)' : ($nilai >= $kkmUjian ? 'TUNTAS' : 'REMEDIAL')) : ($p['status_pengerjaan'] ?? 'Belum Ujian');
         
         echo "<tr>";
         echo "<td class='center'>" . ($idx + 1) . "</td>";
@@ -335,6 +359,8 @@ if (isset($_GET['export']) && $_GET['export'] === 'excel') {
         echo "<td class='center'>" . $benar . "</td>";
         echo "<td class='center'>" . $salah . "</td>";
         echo "<td class='center'>" . $tidakJawab . "</td>";
+        echo "<td class='center'>" . number_format($nilaiAwal, 1) . "</td>";
+        echo "<td class='center'>" . ($hasRemC ? number_format($nilaiRem, 1) : '-') . "</td>";
         echo "<td class='center'><b>" . number_format($nilai, 1) . "</b></td>";
         echo "<td class='center'>" . $status . "</td>";
         echo "</tr>";
