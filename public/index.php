@@ -2735,6 +2735,35 @@ $router->add('GET', '/apk/panduan', function() {
     exit;
 });
 
+// --- RAPOR MADRASAH (RDM INTERNAL) ---
+$router->add('GET', '/rdm', function() {
+    \App\Controllers\RdmController::index();
+});
+$router->add('GET', '/rdm/nilai', function() {
+    \App\Controllers\RdmController::nilai();
+});
+$router->add('POST', '/rdm/simpan-bobot', function() {
+    \App\Controllers\RdmController::simpanBobot();
+});
+$router->add('POST', '/rdm/tarik-nilai', function() {
+    \App\Controllers\RdmController::tarikNilai();
+});
+$router->add('POST', '/rdm/simpan-nilai', function() {
+    \App\Controllers\RdmController::simpanNilai();
+});
+$router->add('GET', '/rdm/walas', function() {
+    \App\Controllers\RdmController::walas();
+});
+$router->add('POST', '/rdm/simpan-walas', function() {
+    \App\Controllers\RdmController::simpanWalas();
+});
+$router->add('GET', '/rdm/leger', function() {
+    \App\Controllers\RdmController::leger();
+});
+$router->add('GET', '/rdm/cetak-rapor', function() {
+    \App\Controllers\RdmController::cetakRapor();
+});
+
 $router->run();
 
 

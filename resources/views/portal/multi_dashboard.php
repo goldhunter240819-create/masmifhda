@@ -131,6 +131,28 @@ if ($role_id == 2) {
                 </div>
             </div>
 
+            <?php if(isset($_SESSION['role_id']) && in_array((int)$_SESSION['role_id'], [1, 2, 99], true)): ?>
+            <!-- Banner Card Rapor Madrasah (RDM Internal) -->
+            <div style="background: linear-gradient(135deg, #0ea5e9, #0284c7); border-radius: var(--z-radius, 12px); padding: 1.35rem 1.75rem; margin-bottom: 1.5rem; color: #fff; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; position: relative; overflow: hidden; box-shadow: 0 8px 20px -5px rgba(2, 132, 199, 0.35);">
+                <div class="header-bg-shapes" style="position: absolute; inset: 0; background-image: radial-gradient(rgba(255,255,255,0.4) 1px, transparent 1px); background-size: 18px 18px; opacity: 0.15; pointer-events: none;"></div>
+                <div style="position: relative; z-index: 2; display: flex; align-items: center; gap: 14px;">
+                    <div style="width: 50px; height: 50px; border-radius: 12px; background: rgba(255,255,255,0.2); display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                        <i data-lucide="award" style="width: 26px; height: 26px; color: #fff;"></i>
+                    </div>
+                    <div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <span style="font-size: 1.15rem; font-weight: 800; color: #fff;">Rapor Madrasah (RDM Internal)</span>
+                            <span style="background: rgba(255,255,255,0.25); color: #fff; font-size: 0.68rem; font-weight: 800; padding: 2px 8px; border-radius: 999px;">TERINTEGRASI SIAKAD &amp; CBT</span>
+                        </div>
+                        <div style="font-size: 0.85rem; color: rgba(255,255,255,0.9); margin-top: 2px;">Kelola nilai rapor, tarik otomatis Nilai Harian &amp; SAS/CBT, data Wali Kelas, Leger, dan cetak Rapor.</div>
+                    </div>
+                </div>
+                <a href="<?php echo base_url('rdm'); ?>" target="_blank" rel="noopener" style="position: relative; z-index: 2; background: #ffffff; color: #0284c7; padding: 10px 18px; border-radius: 10px; font-weight: 800; font-size: 0.86rem; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 10px rgba(0,0,0,0.1);">
+                    <i data-lucide="external-link" style="width: 16px; height: 16px;"></i> Buka Rapor Madrasah
+                </a>
+            </div>
+            <?php endif; ?>
+
             <!-- App Shortcuts -->
             <div class="z-panel">
                 <div class="z-panel-head">
@@ -179,6 +201,12 @@ if ($role_id == 2) {
                             <div class="ai"><i data-lucide="layers"></i></div>
                             <div class="an">Bank Soal Saya</div>
                             <div class="as">Kelola Butir Soal & Kunci</div>
+                        </a>
+
+                        <a href="<?php echo base_url('rdm'); ?>" target="_blank" rel="noopener" class="app-card featured" style="background: linear-gradient(135deg,#0ea5e9,#0284c7);">
+                            <div class="ai"><i data-lucide="award"></i></div>
+                            <div class="an">Rapor Madrasah</div>
+                            <div class="as">RDM Internal (Tab Baru)</div>
                         </a>
 
                         <?php else: ?>
