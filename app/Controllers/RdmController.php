@@ -496,7 +496,7 @@ class RdmController {
             $walasMap[(int)$wr['siswa_id']] = $wr;
         }
 
-        // Hitung rekap absensi SIAKAD (Sakit, Izin, Alpha) jika belum ada di rdm_walas_data
+        // Hitung rekap absensi SIAKAD (absensi_siswa -> fallback absensi) jika belum ada di rdm_walas_data
         $absenMap = [];
         try {
             $stA = $ctx['db_siakad']->prepare("
@@ -504,13 +504,28 @@ class RdmController {
                        SUM(LOWER(status) IN ('sakit','s')) AS sakit,
                        SUM(LOWER(status) IN ('izin','i')) AS izin,
                        SUM(LOWER(status) IN ('alpa','alpha','a')) AS alpa
-                FROM absensi
-                WHERE kelas_id = ? AND (tahun_ajaran = ? OR tahun_ajaran IS NULL)
+                FROM absensi_siswa
+                WHERE kelas_id = ?
                 GROUP BY siswa_id
             ");
-            $stA->execute([$kelas_id, $ctx['ta_name']]);
+            $stA->execute([$kelas_id]);
             foreach ($stA->fetchAll(\PDO::FETCH_ASSOC) as $ar) {
                 $absenMap[(int)$ar['siswa_id']] = $ar;
+            }
+            if (empty($absenMap)) {
+                $stA2 = $ctx['db_siakad']->prepare("
+                    SELECT siswa_id,
+                           SUM(LOWER(status) IN ('sakit','s')) AS sakit,
+                           SUM(LOWER(status) IN ('izin','i')) AS izin,
+                           SUM(LOWER(status) IN ('alpa','alpha','a')) AS alpa
+                    FROM absensi
+                    WHERE kelas_id = ? AND (tahun_ajaran = ? OR tahun_ajaran IS NULL)
+                    GROUP BY siswa_id
+                ");
+                $stA2->execute([$kelas_id, $ctx['ta_name']]);
+                foreach ($stA2->fetchAll(\PDO::FETCH_ASSOC) as $ar) {
+                    $absenMap[(int)$ar['siswa_id']] = $ar;
+                }
             }
         } catch (\Exception $e) {}
 

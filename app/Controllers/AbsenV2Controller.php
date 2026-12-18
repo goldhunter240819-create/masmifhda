@@ -1265,6 +1265,42 @@ class AbsenV2Controller {
             }
         } catch (\Throwable $e) {}
 
+        // 1b. Ambil juga dari kalender_akademik (aula_siakad_db) yang dipakai menu Kalender Pendidikan SIAKAD
+        try {
+            $stmtKa = $db_siakad->query("SELECT tanggal_mulai, tanggal_selesai, keterangan, tipe
+                FROM kalender_akademik
+                WHERE (COALESCE(NULLIF(tanggal_selesai, ''), tanggal_mulai) >= '$startDate')
+                  AND tanggal_mulai <= '$endDate'
+                ORDER BY tanggal_mulai ASC");
+            if ($stmtKa) {
+                foreach ($stmtKa->fetchAll(\PDO::FETCH_ASSOC) as $r) {
+                    $tipe = strtolower(trim((string)($r['tipe'] ?? '')));
+                    $ket  = (string)($r['keterangan'] ?? '');
+                    $isHoliday = ($tipe === 'libur' || stripos($ket, 'libur') !== false || stripos($ket, 'cuti') !== false);
+                    if (!$isHoliday) continue;
+
+                    $cur = strtotime($r['tanggal_mulai']);
+                    $end = (!empty($r['tanggal_selesai']) && $r['tanggal_selesai'] !== '0000-00-00') ? strtotime($r['tanggal_selesai']) : $cur;
+                    if ($end < $cur) { $end = $cur; }
+
+                    $label = trim(strtoupper($ket)) ?: 'HARI LIBUR';
+                    $safety = 0;
+                    while ($cur <= $end && $safety++ < 120) {
+                        $dStr = date('Y-m-d', $cur);
+                        if ($dStr >= $startDate && $dStr <= $endDate) {
+                            if (!isset($holidayMap[$dStr]) || $tipe === 'libur') {
+                                $holidayMap[$dStr] = [
+                                    'type'  => 'libur',
+                                    'label' => $label
+                                ];
+                            }
+                        }
+                        $cur = strtotime('+1 day', $cur);
+                    }
+                }
+            }
+        } catch (\Throwable $e) {}
+
         // 2. Set HARI MINGGU & pastikan 17 Agustus otomatis ada jika di bulan Agustus
         $cur = strtotime($startDate);
         $end = strtotime($endDate);
@@ -1354,5 +1390,315 @@ class AbsenV2Controller {
                 }
             }
         }
+    }
+
+    /**
+     * Hitung peringkat kehadiran siswa (persentase tertinggi -> rata-rata jam masuk terpagi)
+     * menggunakan kalender hari efektif sekolah (Minggu & libur kalender dikecualikan).
+     */
+    private static function computeAttendanceRanking($db_core, $db_siakad, $start_date, $end_date, $kelas_id = '') {
+        $active_year = \App\Core\AcademicYear::current();
+        $active_year_name = $active_year ? $active_year['name'] : date('Y') . '/' . (date('Y') + 1);
+
+        $kelasList = $db_core->query("SELECT id, nama_kelas FROM kelas ORDER BY nama_kelas ASC")->fetchAll(\PDO::FETCH_ASSOC);
+
+        $where = "WHERE s.status IN ('Aktif', 'Alumni') AND (rks.id IS NOT NULL OR s.tahun_ajaran = '$active_year_name')";
+        if (!empty($kelas_id)) {
+            $where .= " AND COALESCE(rks.kelas_id, s.kelas_id) = " . intval($kelas_id);
+        }
+
+        $sqlSiswa = "SELECT s.id, s.nama, s.nis, s.user_id,
+                            COALESCE(rks.kelas_id, s.kelas_id) as kelas_id,
+                            COALESCE(k_hist.nama_kelas, k.nama_kelas) as nama_kelas
+                     FROM aula_db.siswa s
+                     LEFT JOIN aula_db.riwayat_kelas_siswa rks ON s.id = rks.siswa_id
+                         AND rks.tahun_ajaran_id IN (
+                             SELECT id FROM aula_db.tahun_ajaran WHERE name = '$active_year_name'
+                         )
+                     LEFT JOIN aula_db.kelas k ON s.kelas_id = k.id
+                     LEFT JOIN aula_db.kelas k_hist ON rks.kelas_id = k_hist.id
+                     $where
+                     ORDER BY s.nama ASC";
+        $siswaList = $db_core->query($sqlSiswa)->fetchAll(\PDO::FETCH_ASSOC);
+
+        $today = date('Y-m-d');
+        $effectiveEnd = ($end_date > $today) ? $today : $end_date;
+        $holidayMap = self::getKalenderHolidaysMap($db_siakad, $start_date, $effectiveEnd);
+
+        $effectiveDates = [];
+        $cur = strtotime($start_date);
+        $endTs = strtotime($effectiveEnd);
+        while ($cur <= $endTs) {
+            $dt = date('Y-m-d', $cur);
+            if (!isset($holidayMap[$dt])) {
+                $effectiveDates[] = $dt;
+            }
+            $cur = strtotime('+1 day', $cur);
+        }
+        $totalEffective = count($effectiveDates);
+        $effectiveSet = array_flip($effectiveDates);
+
+        // Ambil seluruh absensi_siswa pada rentang sekaligus agar cepat
+        $absenBySiswa = [];
+        if ($totalEffective > 0) {
+            $stAll = $db_siakad->prepare("SELECT siswa_id, tanggal, status FROM absensi_siswa WHERE tanggal >= ? AND tanggal <= ?");
+            $stAll->execute([$start_date, $effectiveEnd]);
+            foreach ($stAll->fetchAll(\PDO::FETCH_ASSOC) as $ar) {
+                if (isset($effectiveSet[$ar['tanggal']])) {
+                    $absenBySiswa[(int)$ar['siswa_id']][$ar['tanggal']] = $ar['status'];
+                }
+            }
+        }
+
+        // Ambil rata-rata jam masuk dari presensi sekaligus
+        $avgMasukByUser = [];
+        try {
+            $stAvg = $db_core->prepare("
+                SELECT user_id, SEC_TO_TIME(AVG(TIME_TO_SEC(jam_masuk))) as avg_masuk
+                FROM presensi
+                WHERE tanggal >= ? AND tanggal <= ? AND jam_masuk IS NOT NULL
+                GROUP BY user_id
+            ");
+            $stAvg->execute([$start_date, $effectiveEnd]);
+            foreach ($stAvg->fetchAll(\PDO::FETCH_ASSOC) as $av) {
+                if (!empty($av['avg_masuk'])) {
+                    $avgMasukByUser[(int)$av['user_id']] = substr($av['avg_masuk'], 0, 8);
+                }
+            }
+        } catch (\Throwable $e) {}
+
+        $ranked = [];
+        foreach ($siswaList as $s) {
+            $sid = (int)$s['id'];
+            $uid = (int)($s['user_id'] ?? 0);
+            $h = 0; $sk = 0; $iz = 0; $al = 0; $bl = 0;
+            foreach ($effectiveDates as $dt) {
+                $st = $absenBySiswa[$sid][$dt] ?? 'Alpa';
+                if ($st === 'Hadir' || $st === 'Terlambat') $h++;
+                elseif ($st === 'Sakit') $sk++;
+                elseif ($st === 'Izin') $iz++;
+                elseif ($st === 'Bolos') $bl++;
+                else $al++;
+            }
+            $pct = ($totalEffective > 0) ? round(($h / $totalEffective) * 100, 1) : 0.0;
+            $s['hadir'] = $h;
+            $s['sakit'] = $sk;
+            $s['izin']  = $iz;
+            $s['alpa']  = $al;
+            $s['bolos'] = $bl;
+            $s['total_efektif'] = $totalEffective;
+            $s['persentase']    = $pct;
+            $s['avg_jam_masuk'] = $avgMasukByUser[$uid] ?? '23:59:59';
+            $ranked[] = $s;
+        }
+
+        usort($ranked, function($a, $b) {
+            if ($b['persentase'] !== $a['persentase']) {
+                return ($b['persentase'] <=> $a['persentase']);
+            }
+            if ($b['hadir'] !== $a['hadir']) {
+                return ($b['hadir'] <=> $a['hadir']);
+            }
+            $cmpJam = strcmp($a['avg_jam_masuk'], $b['avg_jam_masuk']);
+            if ($cmpJam !== 0) return $cmpJam;
+            return strcmp($a['nama'], $b['nama']);
+        });
+
+        return [$ranked, $kelasList, $totalEffective, $active_year_name];
+    }
+
+    private static function getPiagamTtdConfig() {
+        $cfgFile = __DIR__ . '/../../storage/piagam_ttd_config.json';
+        $defaults = [
+            'show_ttd' => 1,
+            'file'     => 'ttd_kepala.png',
+            'height'   => 94,
+            'offset_x' => 9,
+            'offset_y' => 5,
+            'nomor'    => '..../MA-MH/PK/' . date('m/Y'),
+            'tanggal'  => date('Y-m-d'),
+        ];
+        if (file_exists($cfgFile)) {
+            $raw = json_decode(file_get_contents($cfgFile), true);
+            if (is_array($raw)) {
+                return array_merge($defaults, $raw);
+            }
+        }
+        return $defaults;
+    }
+
+    public static function simpanPiagamTtd() {
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role_id'], [1, 99])) {
+            redirect('/login');
+            exit;
+        }
+        $cfg = self::getPiagamTtdConfig();
+        $cfg['show_ttd'] = isset($_POST['show_ttd']) ? 1 : 0;
+        $cfg['height']   = max(25, min(160, (int)($_POST['height'] ?? 68)));
+        $cfg['offset_x'] = max(-100, min(100, (int)($_POST['offset_x'] ?? 0)));
+        $cfg['offset_y'] = max(-80, min(80, (int)($_POST['offset_y'] ?? -8)));
+        if (!empty($_POST['nomor'])) {
+            $cfg['nomor'] = trim((string)$_POST['nomor']);
+        }
+        if (!empty($_POST['tanggal'])) {
+            $cfg['tanggal'] = trim((string)$_POST['tanggal']);
+        }
+
+        if (!empty($_FILES['ttd_file']['tmp_name']) && is_uploaded_file($_FILES['ttd_file']['tmp_name'])) {
+            $ext = strtolower(pathinfo($_FILES['ttd_file']['name'], PATHINFO_EXTENSION));
+            if (in_array($ext, ['png', 'jpg', 'jpeg', 'webp'], true)) {
+                $destName = 'ttd_kepala.' . $ext;
+                $destPath1 = __DIR__ . '/../../uploads/' . $destName;
+                $destPath2 = __DIR__ . '/../../public/uploads/' . $destName;
+                if (move_uploaded_file($_FILES['ttd_file']['tmp_name'], $destPath1)) {
+                    @copy($destPath1, $destPath2);
+                    $cfg['file'] = $destName;
+                }
+            }
+        }
+
+        $cfgDir = __DIR__ . '/../../storage';
+        if (!is_dir($cfgDir)) @mkdir($cfgDir, 0777, true);
+        file_put_contents($cfgDir . '/piagam_ttd_config.json', json_encode($cfg, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+
+        if (!empty($_POST['ajax'])) {
+            header('Content-Type: application/json');
+            echo json_encode(['status' => 'ok', 'config' => $cfg]);
+            exit;
+        }
+
+        $ret = $_POST['return_url'] ?? '/admin/absen_v2/piagam';
+        redirect($ret);
+    }
+
+    public static function piagam() {
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role_id'], [1, 99])) {
+            redirect('/login');
+            exit;
+        }
+
+        $db_core   = Database::connect('core');
+        $db_siakad = Database::connect('siakad');
+
+        $mode     = ($_GET['mode'] ?? 'bulanan') === 'semester' ? 'semester' : 'bulanan';
+        $bulan    = (int)($_GET['bulan'] ?? date('n'));
+        $tahun    = (int)($_GET['tahun'] ?? date('Y'));
+        $semester = (int)($_GET['semester'] ?? 1);
+        $kelas_id = $_GET['kelas_id'] ?? '';
+
+        $active_year = \App\Core\AcademicYear::current();
+        $ta_name = $active_year ? $active_year['name'] : date('Y') . '/' . (date('Y') + 1);
+        $partsTa = explode('/', $ta_name);
+        $yStart  = (int)($partsTa[0] ?? date('Y'));
+        $yEnd    = (int)($partsTa[1] ?? ($yStart + 1));
+
+        $namaBulan = [
+            1=>'Januari', 2=>'Februari', 3=>'Maret', 4=>'April', 5=>'Mei', 6=>'Juni',
+            7=>'Juli', 8=>'Agustus', 9=>'September', 10=>'Oktober', 11=>'November', 12=>'Desember'
+        ];
+
+        if ($mode === 'semester') {
+            if ($semester === 1) {
+                $start_date = sprintf('%04d-07-01', $yStart);
+                $end_date   = sprintf('%04d-12-31', $yStart);
+                $periodeLabel = "Semester Ganjil (Juli – Desember {$yStart}) • TA {$ta_name}";
+            } else {
+                $start_date = sprintf('%04d-01-01', $yEnd);
+                $end_date   = sprintf('%04d-06-30', $yEnd);
+                $periodeLabel = "Semester Genap (Januari – Juni {$yEnd}) • TA {$ta_name}";
+            }
+        } else {
+            $start_date   = sprintf('%04d-%02d-01', $tahun, $bulan);
+            $end_date     = date('Y-m-t', strtotime($start_date));
+            $periodeLabel = 'Bulan ' . ($namaBulan[$bulan] ?? $bulan) . ' ' . $tahun;
+        }
+
+        list($ranked, $kelasList, $totalEffective) = self::computeAttendanceRanking($db_core, $db_siakad, $start_date, $end_date, $kelas_id);
+        $top3  = array_slice($ranked, 0, 3);
+        $top10 = array_slice($ranked, 0, 10);
+        $ttdConfig = self::getPiagamTtdConfig();
+        $institusi = $db_core->query("SELECT * FROM institusi LIMIT 1")->fetch(\PDO::FETCH_ASSOC) ?: [];
+
+        $title   = 'Piagam Penghargaan Kehadiran Siswa';
+        $initial = substr($_SESSION['nama'], 0, 1);
+        $nama    = $_SESSION['nama'];
+
+        ob_start();
+        include __DIR__ . '/../../resources/views/admin/absen_v2/piagam.php';
+        $content = ob_get_clean();
+        include __DIR__ . '/../../resources/views/siakad/layout.php';
+    }
+
+    public static function cetakPiagam() {
+        if (!isset($_SESSION['user_id']) || !in_array($_SESSION['role_id'], [1, 99])) {
+            redirect('/login');
+            exit;
+        }
+
+        $db_core   = Database::connect('core');
+        $db_siakad = Database::connect('siakad');
+
+        $mode     = ($_GET['mode'] ?? 'bulanan') === 'semester' ? 'semester' : 'bulanan';
+        $bulan    = (int)($_GET['bulan'] ?? date('n'));
+        $tahun    = (int)($_GET['tahun'] ?? date('Y'));
+        $semester = (int)($_GET['semester'] ?? 1);
+        $kelas_id = $_GET['kelas_id'] ?? '';
+        $ttdConfig = self::getPiagamTtdConfig();
+        $rankPick  = (int)($_GET['rank'] ?? 0); // 0 = cetak semua Juara 1-3, 1..N = cetak peringkat tertentu
+        $nomorBase = trim($_GET['nomor'] ?? $ttdConfig['nomor']);
+        $tglCetak  = !empty($_GET['tanggal']) ? $_GET['tanggal'] : ($ttdConfig['tanggal'] ?? date('Y-m-d'));
+
+        $active_year = \App\Core\AcademicYear::current();
+        $ta_name = $active_year ? $active_year['name'] : date('Y') . '/' . (date('Y') + 1);
+        $partsTa = explode('/', $ta_name);
+        $yStart  = (int)($partsTa[0] ?? date('Y'));
+        $yEnd    = (int)($partsTa[1] ?? ($yStart + 1));
+
+        $namaBulan = [
+            1=>'Januari', 2=>'Februari', 3=>'Maret', 4=>'April', 5=>'Mei', 6=>'Juni',
+            7=>'Juli', 8=>'Agustus', 9=>'September', 10=>'Oktober', 11=>'November', 12=>'Desember'
+        ];
+
+        if ($mode === 'semester') {
+            if ($semester === 1) {
+                $start_date = sprintf('%04d-07-01', $yStart);
+                $end_date   = sprintf('%04d-12-31', $yStart);
+                $kategoriLabel = "FINAL SEMESTER GANJIL";
+                $periodeText   = "Semester Ganjil Tahun Ajaran {$ta_name} (Juli – Desember {$yStart})";
+            } else {
+                $start_date = sprintf('%04d-01-01', $yEnd);
+                $end_date   = sprintf('%04d-06-30', $yEnd);
+                $kategoriLabel = "FINAL SEMESTER GENAP";
+                $periodeText   = "Semester Genap Tahun Ajaran {$ta_name} (Januari – Juni {$yEnd})";
+            }
+        } else {
+            $start_date    = sprintf('%04d-%02d-01', $tahun, $bulan);
+            $end_date      = date('Y-m-t', strtotime($start_date));
+            $kategoriLabel = "BULANAN";
+            $periodeText   = "Bulan " . ($namaBulan[$bulan] ?? $bulan) . " {$tahun} (TA {$ta_name})";
+        }
+
+        list($ranked, $kelasList, $totalEffective) = self::computeAttendanceRanking($db_core, $db_siakad, $start_date, $end_date, $kelas_id);
+
+        $winners = [];
+        if ($rankPick > 0 && isset($ranked[$rankPick - 1])) {
+            $item = $ranked[$rankPick - 1];
+            $item['juara'] = $rankPick;
+            $winners[] = $item;
+        } else {
+            for ($i = 0; $i < 3; $i++) {
+                if (isset($ranked[$i])) {
+                    $item = $ranked[$i];
+                    $item['juara'] = $i + 1;
+                    $winners[] = $item;
+                }
+            }
+        }
+
+        $institusi = $db_core->query("SELECT * FROM institusi LIMIT 1")->fetch(\PDO::FETCH_ASSOC) ?: [];
+        $kop       = $db_core->query("SELECT * FROM pengaturan_kop_surat LIMIT 1")->fetch(\PDO::FETCH_ASSOC) ?: [];
+
+        include __DIR__ . '/../../resources/views/admin/absen_v2/cetak_piagam.php';
+        exit;
     }
 }

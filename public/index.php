@@ -2764,6 +2764,11 @@ $router->add('GET', '/rdm/cetak-rapor', function() {
     \App\Controllers\RdmController::cetakRapor();
 });
 
+// --- PIAGAM PENGHARGAAN ABSENSI V2 ---
+$router->add('GET', '/admin/absen_v2/piagam', [\App\Controllers\AbsenV2Controller::class, 'piagam']);
+$router->add('GET', '/admin/absen_v2/piagam/cetak', [\App\Controllers\AbsenV2Controller::class, 'cetakPiagam']);
+$router->add('POST', '/admin/absen_v2/piagam/simpan-ttd', [\App\Controllers\AbsenV2Controller::class, 'simpanPiagamTtd']);
+
 $router->run();
 
 

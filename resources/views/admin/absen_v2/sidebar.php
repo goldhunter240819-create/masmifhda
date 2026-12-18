@@ -10,7 +10,7 @@ if (!function_exists('is_active')) {
     }
 }
 
-$is_siswa_open = is_active('admin/absen-v2/rekap') || (is_active('admin/absen-v2/ketidakhadiran') && !is_active('guru'));
+$is_siswa_open = is_active('admin/absen-v2/rekap') || is_active('admin/absen-v2/piagam') || (is_active('admin/absen-v2/ketidakhadiran') && !is_active('guru'));
 $is_guru_open = is_active('admin/absen-guru-v2/rekap') || is_active('admin/absen-guru-v2/ketidakhadiran') || is_active('admin/absen-guru-v2/input-manual') || is_active('absen-guru-v2/scanner');
 $is_ekstra_open = is_active('admin/absen-v2/ekstra');
 $is_mesin_open = is_active('admin/absen-v2/pengaturan') || is_active('admin/absen-v2/akses-scanner');
@@ -66,6 +66,10 @@ $is_mesin_open = is_active('admin/absen-v2/pengaturan') || is_active('admin/abse
                 
                 <a href="<?php echo base_url('admin/absen_v2/ketidakhadiran'); ?>" class="z-nav-item <?php echo is_active('admin/absen_v2/ketidakhadiran') && !is_active('guru') ? 'active' : ''; ?>">
                     <i data-lucide="alert-triangle"></i> Data Ketidakhadiran
+                </a>
+
+                <a href="<?php echo base_url('admin/absen_v2/piagam'); ?>" class="z-nav-item <?php echo is_active('admin/absen-v2/piagam') ? 'active' : ''; ?>">
+                    <i data-lucide="award"></i> Piagam Penghargaan
                 </a>
             </div>
         </div>
