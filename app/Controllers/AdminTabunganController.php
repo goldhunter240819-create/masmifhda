@@ -672,7 +672,7 @@ class AdminTabunganController {
         } elseif (!empty($selectedKelasIds)) {
             $ph = implode(',', array_fill(0, count($selectedKelasIds), '?'));
             $stR = $db->prepare("
-                SELECT s.id as siswa_id, s.nis, s.nama as nama_siswa, k.id as kelas_id, k.nama_kelas,
+                SELECT s.id as siswa_id, s.nis, s.nama as nama_siswa, k.id as kelas_id, k.nama_kelas, k.nama_kelas as kelas_nama,
                        COALESCE(t.saldo, 0) as saldo_akhir,
                        COALESCE((SELECT SUM(m.jumlah) FROM keuangan_tabungan_mutasi m WHERE m.siswa_id = s.id AND m.jenis_mutasi = 'Setor'), 0) as total_setor,
                        COALESCE((SELECT SUM(m.jumlah) FROM keuangan_tabungan_mutasi m WHERE m.siswa_id = s.id AND m.jenis_mutasi = 'Tarik'), 0) as total_tarik
@@ -708,7 +708,7 @@ class AdminTabunganController {
                 $totS += (float)$rw['total_setor'];
                 $totT += (float)$rw['total_tarik'];
                 $totA += (float)$rw['saldo_akhir'];
-                echo "<tr><td>" . ($i + 1) . "</td><td>" . htmlspecialchars($rw['nis'] ?? '-') . "</td><td>" . htmlspecialchars($rw['nama_siswa']) . "</td><td>" . htmlspecialchars($rw['kelas_nama'] ?? '-') . "</td><td>" . number_format((float)$rw['total_setor'], 0, ',', '.') . "</td><td>" . number_format((float)$rw['total_tarik'], 0, ',', '.') . "</td><td>" . number_format((float)$rw['saldo_akhir'], 0, ',', '.') . "</td><td></td></tr>";
+                echo "<tr><td>" . ($i + 1) . "</td><td>" . htmlspecialchars($rw['nis'] ?? '-') . "</td><td>" . htmlspecialchars($rw['nama_siswa']) . "</td><td>" . htmlspecialchars($rw['kelas_nama'] ?? ($rw['nama_kelas'] ?? '-')) . "</td><td>" . number_format((float)$rw['total_setor'], 0, ',', '.') . "</td><td>" . number_format((float)$rw['total_tarik'], 0, ',', '.') . "</td><td>" . number_format((float)$rw['saldo_akhir'], 0, ',', '.') . "</td><td></td></tr>";
             }
             echo "<tr><th colspan='4'>TOTAL</th><th>" . number_format($totS, 0, ',', '.') . "</th><th>" . number_format($totT, 0, ',', '.') . "</th><th>" . number_format($totA, 0, ',', '.') . "</th><th></th></tr>";
             echo "</tbody></table></body></html>";

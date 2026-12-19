@@ -1,8 +1,12 @@
 <!DOCTYPE html>
 <html lang="id">
 <head>
+<?php $brand = class_exists('\App\Core\Branding') ? \App\Core\Branding::get() : []; ?>
 <meta charset="utf-8">
 <title><?= htmlspecialchars($batchInfo['judul'] ?? 'Rekap Tutup Buku Tabungan') ?></title>
+<?php if (!empty($brand['favicon'])): ?>
+<link rel="icon" type="image/png" href="<?= htmlspecialchars($brand['favicon']) ?>">
+<?php endif; ?>
 <style>
     @page { size: A4 portrait; margin: 14mm; }
     body { font-family: 'Times New Roman', serif; color: #111827; font-size: 10.5pt; margin: 0; padding: 16px; }
@@ -63,7 +67,7 @@
             <td class="center"><?= $i + 1 ?></td>
             <td class="center"><?= htmlspecialchars($rw['nis'] ?: '-') ?></td>
             <td><?= htmlspecialchars($rw['nama_siswa']) ?></td>
-            <td class="center"><?= htmlspecialchars($rw['kelas_nama'] ?: '-') ?></td>
+            <td class="center"><?= htmlspecialchars($rw['kelas_nama'] ?? ($rw['nama_kelas'] ?? '-')) ?></td>
             <td class="num">Rp <?= number_format((float)$rw['total_setor'], 0, ',', '.') ?></td>
             <td class="num">Rp <?= number_format((float)$rw['total_tarik'], 0, ',', '.') ?></td>
             <td class="num"><b>Rp <?= number_format((float)$rw['saldo_akhir'], 0, ',', '.') ?></b></td>
