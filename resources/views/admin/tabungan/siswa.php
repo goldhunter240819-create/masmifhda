@@ -139,7 +139,15 @@ foreach($siswa_list as $s) {
                                 <a href="<?= base_url('admin/tabungan/kasir?siswa_id=' . $s['siswa_id']) ?>" class="btn btn-ghost btn-sm" title="Setor / Tarik Saldo">
                                     <i data-lucide="arrow-left-right" style="width:14px;height:14px;color:#0ea5e9;"></i> Transaksi
                                 </a>
-                                <?php if(floatval($s['saldo']) == 0): ?>
+                                <?php if(floatval($s['saldo']) > 0): ?>
+                                <form method="POST" action="<?= base_url('admin/tabungan/siswa?kelas_id=' . $selected_kelas) ?>" style="display:inline;" onsubmit="return confirm('Mutasikan keluar seluruh saldo <?= htmlspecialchars(addslashes($s['nama']), ENT_QUOTES) ?> (Rp <?= number_format($s['saldo'], 0, ',', '.') ?>) menjadi Rp 0?');">
+                                    <input type="hidden" name="action" value="mutasi_keluar">
+                                    <input type="hidden" name="siswa_id" value="<?= $s['siswa_id'] ?>">
+                                    <button type="submit" class="btn btn-sm" style="background:#fef3c7; color:#b45309; border:1px solid #fde68a; font-weight:800;" title="Mutasi Keluar / Cairkan Saldo">
+                                        <i data-lucide="log-out" style="width:14px;height:14px;"></i> Mutasi Keluar
+                                    </button>
+                                </form>
+                                <?php elseif(floatval($s['saldo']) == 0): ?>
                                 <button type="button" class="btn btn-danger btn-sm" title="Tutup Rekening" onclick="konfirmasiTutup(<?= $s['siswa_id'] ?>, '<?= htmlspecialchars(addslashes($s['nama']), ENT_QUOTES) ?>')">
                                     <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
                                 </button>

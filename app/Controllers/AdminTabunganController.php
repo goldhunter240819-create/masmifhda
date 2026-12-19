@@ -222,6 +222,32 @@ class AdminTabunganController {
                     $status = 'success';
                     $message = "Berhasil membuka rekening untuk $c siswa di kelas tersebut!";
                 }
+            } elseif ($_POST['action'] === 'mutasi_keluar') {
+                $siswa_id = intval($_POST['siswa_id'] ?? 0);
+                if ($siswa_id > 0) {
+                    try {
+                        $db->beginTransaction();
+                        $stT = $db->prepare("SELECT id, saldo FROM keuangan_tabungan WHERE siswa_id = ? FOR UPDATE");
+                        $stT->execute([$siswa_id]);
+                        $rowT = $stT->fetch(PDO::FETCH_ASSOC);
+                        if ($rowT && floatval($rowT['saldo']) > 0) {
+                            $saldoNow = floatval($rowT['saldo']);
+                            $db->prepare("INSERT INTO keuangan_tabungan_mutasi (siswa_id, jenis_mutasi, jumlah, saldo_sebelum, saldo_sesudah, tanggal, keterangan) VALUES (?, 'Tarik', ?, ?, 0, NOW(), 'Mutasi Keluar / Pencairan Rekening Siswa')")
+                               ->execute([$siswa_id, $saldoNow, $saldoNow]);
+                            $db->prepare("UPDATE keuangan_tabungan SET saldo = 0 WHERE id = ?")->execute([$rowT['id']]);
+                            $status = 'success';
+                            $message = "Mutasi keluar berhasil! Saldo Rp " . number_format($saldoNow, 0, ',', '.') . " dicairkan dan saldo rekening menjadi Rp 0.";
+                        } else {
+                            $status = 'error';
+                            $message = 'Saldo siswa sudah Rp 0 atau rekening tidak ditemukan.';
+                        }
+                        $db->commit();
+                    } catch (Exception $e) {
+                        if ($db->inTransaction()) $db->rollBack();
+                        $status = 'error';
+                        $message = 'Gagal mutasi keluar: ' . $e->getMessage();
+                    }
+                }
             } elseif ($_POST['action'] === 'tutup_rekening') {
                 $siswa_id = intval($_POST['siswa_id'] ?? 0);
                 if ($siswa_id > 0) {
@@ -395,5 +421,301 @@ class AdminTabunganController {
 
         $active_page = 'akses';
         include __DIR__ . '/../../resources/views/admin/tabungan/akses.php';
+    }
+
+    private function ensureTutupBukuTables($db) {
+        static $ensured = false;
+        if ($ensured) return;
+        $ensured = true;
+        $db->exec("CREATE TABLE IF NOT EXISTS keuangan_tabungan_tutup_buku (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            kode_batch VARCHAR(50) NOT NULL,
+            judul VARCHAR(200) NOT NULL,
+            kelas_ids TEXT NOT NULL,
+            kelas_nama VARCHAR(255) NOT NULL,
+            jumlah_siswa INT DEFAULT 0,
+            total_saldo DECIMAL(15,2) DEFAULT 0,
+            mode_tutup ENUM('rekap_saja','mutasi_keluar') DEFAULT 'mutasi_keluar',
+            created_by VARCHAR(120) DEFAULT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            INDEX idx_created (created_at)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        $db->exec("CREATE TABLE IF NOT EXISTS keuangan_tabungan_tutup_buku_detail (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            batch_id INT NOT NULL,
+            siswa_id INT NOT NULL,
+            nis VARCHAR(50) DEFAULT NULL,
+            nama_siswa VARCHAR(150) NOT NULL,
+            kelas_id INT DEFAULT NULL,
+            kelas_nama VARCHAR(100) DEFAULT NULL,
+            total_setor DECIMAL(15,2) DEFAULT 0,
+            total_tarik DECIMAL(15,2) DEFAULT 0,
+            saldo_akhir DECIMAL(15,2) DEFAULT 0,
+            mutasi_id INT DEFAULT NULL,
+            INDEX idx_batch (batch_id),
+            INDEX idx_siswa (siswa_id)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+    }
+
+    public function tutupBuku() {
+        $db = $this->checkAccess();
+        $this->ensureTutupBukuTables($db);
+
+        $message = '';
+        $status = '';
+        if (!empty($_SESSION['tabungan_tb_msg'])) {
+            $message = $_SESSION['tabungan_tb_msg'];
+            $status = $_SESSION['tabungan_tb_status'] ?? 'success';
+            unset($_SESSION['tabungan_tb_msg'], $_SESSION['tabungan_tb_status']);
+        }
+
+        if ($_SERVER['REQUEST_METHOD'] === 'POST' && isset($_POST['action'])) {
+            $action = $_POST['action'];
+            if ($action === 'proses_tutup_buku') {
+                $kelasIds = array_values(array_unique(array_filter(array_map('intval', (array)($_POST['kelas_ids'] ?? [])))));
+                $judul = trim((string)($_POST['judul'] ?? 'Tutup Buku Tabungan Akhir Semester'));
+                $keterangan = trim((string)($_POST['keterangan'] ?? 'Tutup Buku & Mutasi Keluar Akhir Semester'));
+                $modeTutup = (($_POST['mode_tutup'] ?? 'mutasi_keluar') === 'rekap_saja') ? 'rekap_saja' : 'mutasi_keluar';
+
+                if (empty($kelasIds)) {
+                    $message = 'Pilih minimal 1 kelas terlebih dahulu untuk diproses!';
+                    $status = 'error';
+                } else {
+                    try {
+                        $db->beginTransaction();
+                        $ph = implode(',', array_fill(0, count($kelasIds), '?'));
+                        $stRows = $db->prepare("
+                            SELECT s.id as siswa_id, s.nis, s.nama as nama_siswa, k.id as kelas_id, k.nama_kelas,
+                                   t.id as tabungan_id, COALESCE(t.saldo, 0) as saldo,
+                                   COALESCE((SELECT SUM(m.jumlah) FROM keuangan_tabungan_mutasi m WHERE m.siswa_id = s.id AND m.jenis_mutasi = 'Setor'), 0) as total_setor,
+                                   COALESCE((SELECT SUM(m.jumlah) FROM keuangan_tabungan_mutasi m WHERE m.siswa_id = s.id AND m.jenis_mutasi = 'Tarik'), 0) as total_tarik
+                            FROM keuangan_tabungan t
+                            JOIN siswa s ON t.siswa_id = s.id
+                            JOIN kelas k ON s.kelas_id = k.id
+                            WHERE k.id IN ($ph)
+                            ORDER BY k.nama_kelas ASC, s.nama ASC
+                            FOR UPDATE
+                        ");
+                        $stRows->execute($kelasIds);
+                        $rows = $stRows->fetchAll(PDO::FETCH_ASSOC);
+
+                        if (empty($rows)) {
+                            throw new Exception('Tidak ada rekening tabungan aktif di kelas yang dipilih.');
+                        }
+
+                        $kelasNamaArr = [];
+                        $totalSaldoBatch = 0;
+                        foreach ($rows as $rw) {
+                            if (!in_array($rw['nama_kelas'], $kelasNamaArr, true)) {
+                                $kelasNamaArr[] = $rw['nama_kelas'];
+                            }
+                            $totalSaldoBatch += (float)$rw['saldo'];
+                        }
+
+                        $kodeBatch = 'TB-' . date('Ymd-His');
+                        $db->prepare("
+                            INSERT INTO keuangan_tabungan_tutup_buku (kode_batch, judul, kelas_ids, kelas_nama, jumlah_siswa, total_saldo, mode_tutup, created_by)
+                            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                        ")->execute([
+                            $kodeBatch,
+                            $judul ?: 'Tutup Buku Tabungan',
+                            implode(',', $kelasIds),
+                            implode(', ', $kelasNamaArr),
+                            count($rows),
+                            $totalSaldoBatch,
+                            $modeTutup,
+                            $_SESSION['nama'] ?? 'Admin'
+                        ]);
+                        $batchId = (int)$db->lastInsertId();
+
+                        $stMut = $db->prepare("INSERT INTO keuangan_tabungan_mutasi (siswa_id, jenis_mutasi, jumlah, saldo_sebelum, saldo_sesudah, tanggal, keterangan) VALUES (?, 'Tarik', ?, ?, 0, NOW(), ?)");
+                        $stZero = $db->prepare("UPDATE keuangan_tabungan SET saldo = 0 WHERE id = ?");
+                        $stDet = $db->prepare("INSERT INTO keuangan_tabungan_tutup_buku_detail (batch_id, siswa_id, nis, nama_siswa, kelas_id, kelas_nama, total_setor, total_tarik, saldo_akhir, mutasi_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+
+                        $mutatedCount = 0;
+                        foreach ($rows as $rw) {
+                            $saldoNow = (float)$rw['saldo'];
+                            $mutId = null;
+                            if ($modeTutup === 'mutasi_keluar' && $saldoNow > 0) {
+                                $ketFix = $keterangan . ' [' . $kodeBatch . ']';
+                                $stMut->execute([(int)$rw['siswa_id'], $saldoNow, $saldoNow, $ketFix]);
+                                $mutId = (int)$db->lastInsertId();
+                                $stZero->execute([(int)$rw['tabungan_id']]);
+                                $mutatedCount++;
+                            }
+                            $stDet->execute([
+                                $batchId,
+                                (int)$rw['siswa_id'],
+                                $rw['nis'] ?? '',
+                                $rw['nama_siswa'],
+                                (int)$rw['kelas_id'],
+                                $rw['nama_kelas'],
+                                (float)$rw['total_setor'],
+                                (float)$rw['total_tarik'],
+                                $saldoNow,
+                                $mutId
+                            ]);
+                        }
+
+                        $db->commit();
+                        $qStr = http_build_query(['kelas_ids' => $kelasIds]);
+                        $_SESSION['tabungan_tb_msg'] = ($modeTutup === 'mutasi_keluar')
+                            ? "Tutup buku {$kodeBatch} berhasil! {$mutatedCount} rekening di kelas " . implode(', ', $kelasNamaArr) . " dimutasikan keluar (Total Rp " . number_format($totalSaldoBatch, 0, ',', '.') . ")."
+                            : "Rekap arsip tutup buku {$kodeBatch} berhasil disimpan untuk kelas " . implode(', ', $kelasNamaArr) . ".";
+                        $_SESSION['tabungan_tb_status'] = 'success';
+                        header("Location: " . base_url('admin/tabungan/tutup-buku?' . $qStr));
+                        exit;
+                    } catch (Exception $e) {
+                        if ($db->inTransaction()) $db->rollBack();
+                        $message = $e->getMessage();
+                        $status = 'error';
+                    }
+                }
+            } elseif ($action === 'rollback_batch') {
+                $batchId = (int)($_POST['batch_id'] ?? 0);
+                if ($batchId > 0) {
+                    try {
+                        $db->beginTransaction();
+                        $stDet = $db->prepare("SELECT * FROM keuangan_tabungan_tutup_buku_detail WHERE batch_id = ?");
+                        $stDet->execute([$batchId]);
+                        $details = $stDet->fetchAll(PDO::FETCH_ASSOC);
+
+                        $restored = 0;
+                        foreach ($details as $dt) {
+                            if (!empty($dt['mutasi_id'])) {
+                                $stM = $db->prepare("SELECT id, siswa_id, jumlah FROM keuangan_tabungan_mutasi WHERE id = ? FOR UPDATE");
+                                $stM->execute([(int)$dt['mutasi_id']]);
+                                $mRow = $stM->fetch(PDO::FETCH_ASSOC);
+                                if ($mRow) {
+                                    $db->prepare("UPDATE keuangan_tabungan SET saldo = saldo + ? WHERE siswa_id = ?")
+                                       ->execute([(float)$mRow['jumlah'], (int)$mRow['siswa_id']]);
+                                    $db->prepare("DELETE FROM keuangan_tabungan_mutasi WHERE id = ?")->execute([(int)$mRow['id']]);
+                                    $restored++;
+                                }
+                            }
+                        }
+                        $db->prepare("DELETE FROM keuangan_tabungan_tutup_buku_detail WHERE batch_id = ?")->execute([$batchId]);
+                        $db->prepare("DELETE FROM keuangan_tabungan_tutup_buku WHERE id = ?")->execute([$batchId]);
+                        $db->commit();
+
+                        $_SESSION['tabungan_tb_msg'] = "Arsip tutup buku dibatalkan" . ($restored > 0 ? " dan saldo {$restored} siswa dikembalikan seperti semula." : ".");
+                        $_SESSION['tabungan_tb_status'] = 'success';
+                        header("Location: " . base_url('admin/tabungan/tutup-buku'));
+                        exit;
+                    } catch (Exception $e) {
+                        if ($db->inTransaction()) $db->rollBack();
+                        $message = 'Gagal membatalkan batch: ' . $e->getMessage();
+                        $status = 'error';
+                    }
+                }
+            }
+        }
+
+        $selectedKelasIds = array_values(array_unique(array_filter(array_map('intval', (array)($_GET['kelas_ids'] ?? [])))));
+
+        // Ringkasan saldo per kelas
+        $kelas_summary = $db->query("
+            SELECT k.id, k.nama_kelas,
+                   COUNT(t.id) as jumlah_rekening,
+                   COALESCE(SUM(t.saldo), 0) as total_saldo
+            FROM kelas k
+            LEFT JOIN siswa s ON s.kelas_id = k.id
+            LEFT JOIN keuangan_tabungan t ON t.siswa_id = s.id
+            GROUP BY k.id, k.nama_kelas
+            ORDER BY k.nama_kelas ASC
+        ")->fetchAll(PDO::FETCH_ASSOC);
+
+        // Rekap detail siswa pada kelas yang dicentang
+        $rekapRows = [];
+        if (!empty($selectedKelasIds)) {
+            $ph = implode(',', array_fill(0, count($selectedKelasIds), '?'));
+            $stR = $db->prepare("
+                SELECT s.id as siswa_id, s.nis, s.nama as nama_siswa, k.id as kelas_id, k.nama_kelas,
+                       t.id as tabungan_id, COALESCE(t.saldo, 0) as saldo,
+                       COALESCE((SELECT SUM(m.jumlah) FROM keuangan_tabungan_mutasi m WHERE m.siswa_id = s.id AND m.jenis_mutasi = 'Setor'), 0) as total_setor,
+                       COALESCE((SELECT SUM(m.jumlah) FROM keuangan_tabungan_mutasi m WHERE m.siswa_id = s.id AND m.jenis_mutasi = 'Tarik'), 0) as total_tarik
+                FROM keuangan_tabungan t
+                JOIN siswa s ON t.siswa_id = s.id
+                JOIN kelas k ON s.kelas_id = k.id
+                WHERE k.id IN ($ph)
+                ORDER BY k.nama_kelas ASC, s.nama ASC
+            ");
+            $stR->execute($selectedKelasIds);
+            $rekapRows = $stR->fetchAll(PDO::FETCH_ASSOC);
+        }
+
+        $riwayatBatches = $db->query("SELECT * FROM keuangan_tabungan_tutup_buku ORDER BY id DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+
+        $active_page = 'tutup_buku';
+        include __DIR__ . '/../../resources/views/admin/tabungan/tutup_buku.php';
+    }
+
+    public function cetakTutupBuku() {
+        $db = $this->checkAccess();
+        $this->ensureTutupBukuTables($db);
+
+        $batchId = (int)($_GET['batch_id'] ?? 0);
+        $selectedKelasIds = array_values(array_unique(array_filter(array_map('intval', (array)($_GET['kelas_ids'] ?? [])))));
+
+        $batchInfo = null;
+        $rows = [];
+        if ($batchId > 0) {
+            $stB = $db->prepare("SELECT * FROM keuangan_tabungan_tutup_buku WHERE id = ? LIMIT 1");
+            $stB->execute([$batchId]);
+            $batchInfo = $stB->fetch(PDO::FETCH_ASSOC);
+            if ($batchInfo) {
+                $stD = $db->prepare("SELECT * FROM keuangan_tabungan_tutup_buku_detail WHERE batch_id = ? ORDER BY kelas_nama ASC, nama_siswa ASC");
+                $stD->execute([$batchId]);
+                $rows = $stD->fetchAll(PDO::FETCH_ASSOC);
+            }
+        } elseif (!empty($selectedKelasIds)) {
+            $ph = implode(',', array_fill(0, count($selectedKelasIds), '?'));
+            $stR = $db->prepare("
+                SELECT s.id as siswa_id, s.nis, s.nama as nama_siswa, k.id as kelas_id, k.nama_kelas,
+                       COALESCE(t.saldo, 0) as saldo_akhir,
+                       COALESCE((SELECT SUM(m.jumlah) FROM keuangan_tabungan_mutasi m WHERE m.siswa_id = s.id AND m.jenis_mutasi = 'Setor'), 0) as total_setor,
+                       COALESCE((SELECT SUM(m.jumlah) FROM keuangan_tabungan_mutasi m WHERE m.siswa_id = s.id AND m.jenis_mutasi = 'Tarik'), 0) as total_tarik
+                FROM keuangan_tabungan t
+                JOIN siswa s ON t.siswa_id = s.id
+                JOIN kelas k ON s.kelas_id = k.id
+                WHERE k.id IN ($ph)
+                ORDER BY k.nama_kelas ASC, s.nama ASC
+            ");
+            $stR->execute($selectedKelasIds);
+            $rows = $stR->fetchAll(PDO::FETCH_ASSOC);
+            $kelasNames = array_values(array_unique(array_column($rows, 'nama_kelas')));
+            $batchInfo = [
+                'kode_batch' => 'REKAP-' . date('Ymd'),
+                'judul' => 'Rekapitulasi Saldo Tabungan Siswa',
+                'kelas_nama' => implode(', ', $kelasNames),
+                'mode_tutup' => 'rekap_saja',
+                'created_at' => date('Y-m-d H:i:s'),
+                'created_by' => $_SESSION['nama'] ?? 'Admin'
+            ];
+        }
+
+        if (isset($_GET['export']) && $_GET['export'] === 'excel') {
+            $kodeClean = preg_replace('/[^A-Za-z0-9_-]/', '_', $batchInfo['kode_batch'] ?? 'Rekap_Tabungan');
+            header("Content-Type: application/vnd.ms-excel; charset=utf-8");
+            header("Content-Disposition: attachment; filename=\"Tabungan_{$kodeClean}.xls\"");
+            echo "<!DOCTYPE html><html><head><meta charset='utf-8'><style>table{border-collapse:collapse;width:100%;font-family:Arial;} th,td{border:1px solid #000;padding:6px;} th{background:#e2e8f0;}</style></head><body>";
+            echo "<h3>" . htmlspecialchars($batchInfo['judul'] ?? 'Rekap Tabungan') . "</h3>";
+            echo "<p><b>Kelas:</b> " . htmlspecialchars($batchInfo['kelas_nama'] ?? '-') . " | <b>Kode:</b> " . htmlspecialchars($batchInfo['kode_batch'] ?? '-') . "</p>";
+            echo "<table><thead><tr><th>No</th><th>NIS</th><th>Nama Siswa</th><th>Kelas</th><th>Total Setor</th><th>Total Tarik</th><th>Saldo Akhir / Dicairkan</th><th>Tanda Tangan</th></tr></thead><tbody>";
+            $totS = 0; $totT = 0; $totA = 0;
+            foreach ($rows as $i => $rw) {
+                $totS += (float)$rw['total_setor'];
+                $totT += (float)$rw['total_tarik'];
+                $totA += (float)$rw['saldo_akhir'];
+                echo "<tr><td>" . ($i + 1) . "</td><td>" . htmlspecialchars($rw['nis'] ?? '-') . "</td><td>" . htmlspecialchars($rw['nama_siswa']) . "</td><td>" . htmlspecialchars($rw['kelas_nama'] ?? '-') . "</td><td>" . number_format((float)$rw['total_setor'], 0, ',', '.') . "</td><td>" . number_format((float)$rw['total_tarik'], 0, ',', '.') . "</td><td>" . number_format((float)$rw['saldo_akhir'], 0, ',', '.') . "</td><td></td></tr>";
+            }
+            echo "<tr><th colspan='4'>TOTAL</th><th>" . number_format($totS, 0, ',', '.') . "</th><th>" . number_format($totT, 0, ',', '.') . "</th><th>" . number_format($totA, 0, ',', '.') . "</th><th></th></tr>";
+            echo "</tbody></table></body></html>";
+            exit;
+        }
+
+        include __DIR__ . '/../../resources/views/admin/tabungan/cetak_tutup_buku.php';
+        exit;
     }
 }

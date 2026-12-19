@@ -323,6 +323,7 @@ $sub_menus = array(
         array('icon'=>'monitor-smartphone','label'=>'Kasir',               'url'=>base_url('admin/tabungan/kasir'),           'page'=>'kasir'),
         array('icon'=>'users',             'label'=>'Rekening Siswa',      'url'=>base_url('admin/tabungan/siswa'),           'page'=>'siswa'),
         array('icon'=>'history',           'label'=>'Riwayat Mutasi',      'url'=>base_url('admin/tabungan/mutasi'),          'page'=>'mutasi'),
+        array('icon'=>'book-check',        'label'=>'Rekap & Tutup Buku',  'url'=>base_url('admin/tabungan/tutup-buku'),      'page'=>'tutup_buku'),
         array('icon'=>'shield-check',      'label'=>'Hak Akses',           'url'=>base_url('admin/tabungan/akses'),           'page'=>'akses', 'admin_only'=>true),
     ),
     'pkkm' => array(

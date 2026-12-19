@@ -1079,6 +1079,9 @@ $router->add('GET', '/admin/tabungan/mutasi', [\App\Controllers\AdminTabunganCon
 $router->add('POST', '/admin/tabungan/mutasi/delete', [\App\Controllers\AdminTabunganController::class, 'deleteMutasi']);
 $router->add('GET', '/admin/tabungan/akses', [\App\Controllers\AdminTabunganController::class, 'akses']);
 $router->add('POST', '/admin/tabungan/akses', [\App\Controllers\AdminTabunganController::class, 'akses']);
+$router->add('GET', '/admin/tabungan/tutup-buku', [\App\Controllers\AdminTabunganController::class, 'tutupBuku']);
+$router->add('POST', '/admin/tabungan/tutup-buku', [\App\Controllers\AdminTabunganController::class, 'tutupBuku']);
+$router->add('GET', '/admin/tabungan/tutup-buku/cetak', [\App\Controllers\AdminTabunganController::class, 'cetakTutupBuku']);
 
 // BOS MODULE
 $router->add('GET', '/admin/bos', [\App\Controllers\AdminBosController::class, 'overview']);
