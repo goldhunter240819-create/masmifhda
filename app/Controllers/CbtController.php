@@ -2892,6 +2892,29 @@ class CbtController {
             }
         }
 
+        // Hitung statistik nilai dari peserta yang sudah menyelesaikan ujian / memiliki perolehan nilai
+        $totalSelesai = 0;
+        $totalNilai = 0;
+        $tuntasCount = 0;
+        $jumlahRemedial = 0;
+
+        foreach ($pesertaList as $p) {
+            $hasScore = ($p['status_pengerjaan'] === 'Selesai' || (float)($p['nilai_akhir'] ?? 0) > 0 || !empty($p['jawaban_json']));
+            if ($hasScore) {
+                $totalSelesai++;
+                $nilai = (float)$p['nilai_akhir'];
+                $totalNilai += $nilai;
+                if ($nilai >= $kkmUjian) {
+                    $tuntasCount++;
+                } else {
+                    $jumlahRemedial++;
+                }
+            }
+        }
+
+        $rataRata = $totalSelesai > 0 ? ($totalNilai / $totalSelesai) : 0;
+        $persenTuntas = $totalSelesai > 0 ? round(($tuntasCount / $totalSelesai) * 100) : 0;
+
         // Muat data remedial & lengkapi soal kosong per peserta_id
         self::ensureRemedialTable($db);
         $remedialMap = [];
@@ -2915,30 +2938,6 @@ class CbtController {
                 }
             }
         } catch (\Throwable $e) {}
-
-        // Hitung statistik nilai dari peserta yang sudah menyelesaikan ujian (pakai nilai final jika sudah selesai remedial)
-        $totalSelesai = 0;
-        $totalNilai = 0;
-        $tuntasCount = 0;
-        $jumlahRemedial = 0;
-
-        foreach ($pesertaList as $p) {
-            $hasScore = ($p['status_pengerjaan'] === 'Selesai' || (float)($p['nilai_akhir'] ?? 0) > 0 || !empty($p['jawaban_json']));
-            if ($hasScore) {
-                $totalSelesai++;
-                $rStat = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
-                $nilai = ($rStat && ($rStat['status'] ?? '') === 'Selesai') ? max((float)$p['nilai_akhir'], (float)$rStat['nilai_akhir']) : (float)$p['nilai_akhir'];
-                $totalNilai += $nilai;
-                if ($nilai >= $kkmUjian) {
-                    $tuntasCount++;
-                } else {
-                    $jumlahRemedial++;
-                }
-            }
-        }
-
-        $rataRata = $totalSelesai > 0 ? ($totalNilai / $totalSelesai) : 0;
-        $persenTuntas = $totalSelesai > 0 ? round(($tuntasCount / $totalSelesai) * 100) : 0;
 
         $displayPesertaList = ($limit > 0 && count($pesertaList) > $limit) ? array_slice($pesertaList, 0, $limit) : $pesertaList;
 
@@ -3031,24 +3030,10 @@ class CbtController {
                             <?php endif; ?>
                         </td>
                         <td>
-                            <?php
-                            $remInfo = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
-                            $kosInfo = $kosongMap[(int)($p['id'] ?? 0)] ?? null;
-                            $hasRemSelesai = ($remInfo && ($remInfo['status'] ?? '') === 'Selesai');
-                            $nilaiMurni = (float)($p['nilai_akhir'] ?? 0);
-                            $nilaiRemed = $hasRemSelesai ? (float)($remInfo['nilai_akhir'] ?? 0) : null;
-                            $nilaiTampil = $hasRemSelesai ? max($nilaiMurni, $nilaiRemed) : $nilaiMurni;
-                            $isTuntas = ($canShowScore && $nilaiTampil >= $kkmUjian);
-                            ?>
                             <?php if ($canShowScore): ?>
                             <div style="font-size: 1.25rem; font-weight: 900; color: <?php echo $isTuntas ? '#15803d' : '#b91c1c'; ?>;">
-                                <?php echo number_format($nilaiTampil, 1); ?>
+                                <?php echo number_format($p['nilai_akhir'], 1); ?>
                             </div>
-                            <?php if ($hasRemSelesai): ?>
-                                <div style="font-size: 0.68rem; color: #64748b; font-weight: 700; margin-top: 2px;">
-                                    Murni: <?php echo number_format($nilaiMurni, 1); ?> • Remed: <span style="color:#0369a1;"><?php echo number_format($nilaiRemed, 1); ?></span>
-                                </div>
-                            <?php endif; ?>
                             <?php if ($isSedangUjian): ?>
                                 <span style="font-size: 0.65rem; color: #0284c7; font-weight: 700;">(Sementara)</span>
                             <?php endif; ?>
@@ -3057,9 +3042,13 @@ class CbtController {
                             <?php endif; ?>
                         </td>
                         <td>
+                            <?php
+                            $remInfo = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
+                            $kosInfo = $kosongMap[(int)($p['id'] ?? 0)] ?? null;
+                            ?>
                             <?php if ($isSelesai): ?>
                             <span style="font-size: 0.75rem; font-weight: 800; padding: 3px 10px; border-radius: 6px; <?php echo $isTuntas ? 'background:#dcfce7;color:#15803d;' : 'background:#fee2e2;color:#b91c1c;'; ?>">
-                                <?php echo $hasRemSelesai ? ($isTuntas ? 'Tuntas (Rem)' : 'Remedial') : ($isTuntas ? 'Tuntas' : 'Remedial'); ?>
+                                <?php echo $isTuntas ? 'Tuntas' : 'Remedial'; ?>
                             </span>
                             <?php if ($kosInfo): ?>
                                 <div style="margin-top:4px; font-size:0.7rem; font-weight:800; color:#0f766e; background:#ccfbf1; padding:2px 7px; border-radius:5px; display:inline-block;">
@@ -3102,6 +3091,15 @@ class CbtController {
                         <td style="text-align: right; white-space: nowrap;">
                             <?php if ($isSelesai || in_array($p['status_pengerjaan'] ?? '', ['Sedang Mengerjakan', 'Mengerjakan', 'Terkunci', 'Pelanggaran'])): ?>
                                 <div style="display:inline-flex; gap:5px; align-items:center; justify-content:flex-end;">
+                                <?php if ($isSelesai && $tidakJawab > 0 && empty($kosInfo)): ?>
+                                    <button type="button" class="e-btn" style="background: #0d9488; color: white; border: none; font-size: 0.74rem; font-weight: 800; padding: 6px 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Buka Hanya Soal yang Masih Kosong" onclick="bukaModalRemedial(<?php echo (int)($p['id'] ?? 0); ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>', 'kosong')">
+                                        <i data-lucide="file-plus-2" style="width: 12px; height: 12px;"></i> Kosong (<?php echo $tidakJawab; ?>)
+                                    </button>
+                                <?php elseif (!empty($kosInfo) && $kosInfo['status'] !== 'Selesai'): ?>
+                                    <button type="button" class="e-btn" style="background: #ccfbf1; color: #0f766e; border: 1px solid #99f6e4; font-size: 0.72rem; font-weight: 800; padding: 5px 9px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Hapus Sesi Lengkapi Soal Kosong" onclick="hapusRemedial(<?php echo (int)$kosInfo['id']; ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>')">
+                                        <i data-lucide="x" style="width: 12px; height: 12px;"></i> Kosong
+                                    </button>
+                                <?php endif; ?>
                                 <?php if ($isSelesai && !$isTuntas && empty($remInfo)): ?>
                                     <button type="button" class="e-btn" style="background: #f59e0b; color: white; border: none; font-size: 0.74rem; font-weight: 800; padding: 6px 10px; border-radius: 8px; display: inline-flex; align-items: center; gap: 4px; cursor: pointer;" title="Buka Remedial (Hanya Soal Salah & Parsial)" onclick="bukaRemedialSatu(<?php echo (int)($p['id'] ?? 0); ?>, '<?php echo htmlspecialchars(addslashes($p['nama_siswa'] ?? 'Siswa')); ?>')">
                                         <i data-lucide="refresh-cw" style="width: 12px; height: 12px;"></i> Remedial
@@ -3281,7 +3279,7 @@ class CbtController {
             if ($p['status_pengerjaan'] === 'Selesai') {
                 $totalSelesai++;
                 $remP = $remedialMap[(int)($p['id'] ?? 0)] ?? null;
-                $nilai = ($remP && $remP['status'] === 'Selesai') ? max((float)$p['nilai_akhir'], (float)$remP['nilai_akhir']) : (float)$p['nilai_akhir'];
+                $nilai = ($remP && $remP['status'] === 'Selesai') ? (float)$remP['nilai_akhir'] : (float)$p['nilai_akhir'];
                 $totalNilai += $nilai;
                 if ($nilai > $maxScore) $maxScore = $nilai;
                 if ($nilai < $minScore) $minScore = $nilai;
@@ -4024,7 +4022,6 @@ class CbtController {
                     $remedialRow['waktu_mulai'] = $nowRem;
                 }
             }
-            $remVer = !empty($remedialRow['updated_at']) ? max(1, (int)strtotime($remedialRow['updated_at'])) : 1;
             $pesertaInfo = [
                 'id' => (int)$remedialRow['peserta_id'],
                 'remedial_id' => $remedial_id,
@@ -4035,8 +4032,6 @@ class CbtController {
                 'kelas_nama' => $remedialRow['kelas_nama'],
                 'waktu_mulai' => $remedialRow['waktu_mulai'],
                 'status_pengerjaan' => 'Mengerjakan',
-                'reset_count' => $remVer,
-                'violation_count' => 0,
                 'jawaban_json' => $remedialRow['jawaban_json']
             ];
         } elseif ($isCbtOnly || $roleId === 7) {
@@ -4170,15 +4165,11 @@ class CbtController {
             }
         }
 
-        // Hitung total pelanggaran kumulatif (untuk mode remedial/kosong, isolasi sesi pelanggaran tersendiri)
+        // Hitung total pelanggaran kumulatif (tidak pernah ter-reset oleh reload atau buka ujian kembali)
         $serverTotalViolations = (int)($pesertaInfo['violation_count'] ?? 0);
         $serverResetNow = (int)($pesertaInfo['reset_count'] ?? 0);
-        if (!empty($pesertaInfo['remedial_id'])) {
-            $serverSessionViolations = (int)($_SESSION['cbt_sess_viol_rem_' . (int)$pesertaInfo['remedial_id'] . '_r' . $serverResetNow] ?? 0);
-        } else {
-            $serverSessionViolations = !empty($pesertaInfo['id']) ? (int)($_SESSION['cbt_sess_viol_' . (int)$pesertaInfo['id'] . '_r' . $serverResetNow] ?? 0) : 0;
-        }
-        if (!empty($pesertaInfo['id']) && empty($pesertaInfo['remedial_id'])) {
+        $serverSessionViolations = !empty($pesertaInfo['id']) ? (int)($_SESSION['cbt_sess_viol_' . (int)$pesertaInfo['id'] . '_r' . $serverResetNow] ?? 0) : 0;
+        if (!empty($pesertaInfo['id'])) {
             try {
                 $hasLogT = $db->query("SHOW TABLES LIKE 'cbt_pelanggaran_log'")->fetchColumn();
                 if ($hasLogT) {
@@ -4265,15 +4256,7 @@ class CbtController {
                 $vRow = $stGetV->fetch(PDO::FETCH_ASSOC);
                 $newPesertaViol = (int)($vRow['violation_count'] ?? 0);
                 $curResetCnt = (int)($vRow['reset_count'] ?? 0);
-                if ($remedial_id > 0) {
-                    $stRemUpd = $db->prepare("SELECT updated_at FROM cbt_remedial_peserta WHERE id = ? LIMIT 1");
-                    $stRemUpd->execute([$remedial_id]);
-                    $remUpdAt = $stRemUpd->fetchColumn();
-                    $remVerNow = !empty($remUpdAt) ? max(1, (int)strtotime((string)$remUpdAt)) : 1;
-                    $sessViolKey = 'cbt_sess_viol_rem_' . $remedial_id . '_r' . $remVerNow;
-                } else {
-                    $sessViolKey = 'cbt_sess_viol_' . $peserta_id . '_r' . $curResetCnt;
-                }
+                $sessViolKey = 'cbt_sess_viol_' . $peserta_id . '_r' . $curResetCnt;
                 $_SESSION[$sessViolKey] = (int)($_SESSION[$sessViolKey] ?? 0) + 1;
 
                 $stInfo = $db->prepare("SELECT p.nama_siswa, p.kelas_nama, COALESCE(u.mapel_nama, u.nama_ujian, 'Ujian') as nama_ujian FROM cbt_peserta p LEFT JOIN cbt_ujian u ON u.id = p.ujian_id WHERE p.id = ? LIMIT 1");
@@ -5425,6 +5408,7 @@ class CbtController {
         $totalPeserta = (int)$db->query("SELECT COUNT(*) FROM cbt_peserta")->fetchColumn();
         $pesertaMengerjakan = (int)$db->query("SELECT COUNT(*) FROM cbt_peserta WHERE status_pengerjaan = 'Sedang Mengerjakan'")->fetchColumn();
         $pesertaSelesai = (int)$db->query("SELECT COUNT(*) FROM cbt_peserta WHERE status_pengerjaan = 'Selesai'")->fetchColumn();
+        // Daftar peserta yang terblokir / terkunci (termasuk sesi Remedial & Lengkapi Soal Kosong)
         $stmtTerkunci = $db->query("SELECT p.*, u.nama_ujian, u.mapel_nama 
                                    FROM cbt_peserta p 
                                    LEFT JOIN cbt_ujian u ON p.ujian_id = u.id 
@@ -5681,7 +5665,24 @@ class CbtController {
 
         if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $peserta_id = isset($_POST['peserta_id']) ? (int)$_POST['peserta_id'] : 0;
+            $remedial_id = isset($_POST['remedial_id']) ? (int)$_POST['remedial_id'] : 0;
             $mode = $_POST['mode'] ?? 'lanjutkan'; // 'lanjutkan' (simpan jawaban lama) atau 'ulang' (reset dari 0)
+
+            if ($remedial_id > 0) {
+                self::ensureRemedialTable($db);
+                if ($mode === 'ulang') {
+                    $db->prepare("UPDATE cbt_remedial_peserta SET status = 'Mengerjakan', waktu_selesai = NULL, waktu_mulai = NOW(), jawaban_json = NULL, jumlah_benar_remedial = 0, jumlah_salah_remedial = 0, nilai_remedial_murni = 0, nilai_gabungan = 0, nilai_akhir = 0 WHERE id = ?")->execute([$remedial_id]);
+                } else {
+                    $db->prepare("UPDATE cbt_remedial_peserta SET status = 'Mengerjakan', waktu_selesai = NULL, waktu_mulai = NOW() WHERE id = ?")->execute([$remedial_id]);
+                }
+                $referer = $_SERVER['HTTP_REFERER'] ?? '';
+                if (strpos($referer, 'pengaturan') !== false) {
+                    redirect('/cbt/pengaturan?unlocked=1');
+                } else {
+                    redirect('/cbt/hasil');
+                }
+                exit;
+            }
 
             // Dukung Bulk Unlock Serentak jika dipanggil dari modal Buka Semua Ujian
             if ($peserta_id <= 0 || !empty($_POST['buka_semua'])) {
@@ -7786,11 +7787,10 @@ class CbtController {
         $db = $ctx['db_core'];
         self::ensureTables($db);
 
-        $reqTgl = trim((string)($_GET['tanggal'] ?? ''));
-        $todayDate = (preg_match('/^\d{4}-\d{2}-\d{2}$/', $reqTgl)) ? $reqTgl : date('Y-m-d');
+        $todayDate = date('Y-m-d');
         $curTime = date('H:i');
         $hariIndo = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
-        $curHari = $hariIndo[(int)date('w', strtotime($todayDate))];
+        $curHari = $hariIndo[date('w')];
 
         $slotList = [];
         try {
@@ -7819,35 +7819,11 @@ class CbtController {
         $ruangList = $db->query("SELECT * FROM cbt_ruang ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
         $guruList = $db->query("SELECT id, nama, nip, nik FROM guru ORDER BY nama ASC")->fetchAll(PDO::FETCH_ASSOC);
 
-        $stmtLog = $db->prepare("SELECT * FROM cbt_pengawas_absensi WHERE tanggal = ? ORDER BY waktu_scan DESC LIMIT 100");
+        $stmtLog = $db->prepare("SELECT * FROM cbt_pengawas_absensi WHERE tanggal = ? ORDER BY waktu_scan DESC LIMIT 50");
         $stmtLog->execute([$todayDate]);
         $recentPresensi = $stmtLog->fetchAll(PDO::FETCH_ASSOC);
 
         $totalHadirToday = count($recentPresensi);
-
-        // Daftar pengawas terjadwal yang belum hadir pada tanggal terpilih
-        $belumHadirList = [];
-        try {
-            $hadirKeyMap = [];
-            foreach ($recentPresensi as $rp) {
-                $hadirKeyMap[(int)$rp['guru_id'] . '|' . strtolower(trim((string)$rp['sesi_label']))] = true;
-            }
-            $stJadP = $db->prepare("
-                SELECT j.*, g.nama as guru_nama, g.nip as guru_nip, r.nama_ruang
-                FROM cbt_pengawas_jadwal j
-                JOIN guru g ON g.id = j.guru_id
-                LEFT JOIN cbt_ruang r ON r.id = j.ruang_id
-                WHERE (j.tanggal = ? OR (j.tanggal IS NULL AND j.hari = ?))
-                ORDER BY j.sesi_label ASC, j.ruang_id ASC, g.nama ASC
-            ");
-            $stJadP->execute([$todayDate, $curHari]);
-            foreach ($stJadP->fetchAll(PDO::FETCH_ASSOC) as $jp) {
-                $k = (int)$jp['guru_id'] . '|' . strtolower(trim((string)$jp['sesi_label']));
-                if (!isset($hadirKeyMap[$k])) {
-                    $belumHadirList[] = $jp;
-                }
-            }
-        } catch (\Throwable $e) {}
 
         $title = "Scan Presensi Pengawas Ruang CBT - MAS MIFTAHUL HUDA";
         $active_menu = 'pengawas_scan';
@@ -10234,14 +10210,13 @@ class CbtController {
             $payload = json_decode($_POST['payload'], true);
         }
 
-        if (!$payload || (empty($payload['peserta']) && empty($payload['absensi']) && empty($payload['remedial_peserta']))) {
+        if (!$payload || (empty($payload['peserta']) && empty($payload['absensi']))) {
             echo json_encode(['success' => false, 'message' => 'Data hasil ujian kosong atau format tidak valid.']);
             exit;
         }
 
         $importedPeserta = 0;
         $importedAbsensi = 0;
-        $importedRemedial = 0;
 
         // 1. Simpan Peserta Ujian Lokal (Aman, tidak pernah menimpa nilai/jawaban yang sudah ada dengan data kosong/0)
         if (!empty($payload['peserta'])) {
@@ -10380,93 +10355,12 @@ class CbtController {
             }
         }
 
-        // 3. Simpan Data Remedial & Lengkapi Soal Kosong (cbt_remedial_peserta)
-        if (!empty($payload['remedial_peserta'])) {
-            self::ensureRemedialTable($db);
-            $stmtFindOnlineP = $db->prepare("SELECT id FROM cbt_peserta WHERE ujian_id = ? AND ((nis = ? AND ? != '') OR (siswa_id IS NOT NULL AND siswa_id = ?)) ORDER BY (status_pengerjaan = 'Selesai') DESC, id DESC LIMIT 1");
-            $stmtChkRem = $db->prepare("SELECT id, status, nilai_akhir FROM cbt_remedial_peserta WHERE peserta_id = ? AND mode = ? LIMIT 1");
-            $stmtInsRem = $db->prepare("
-                INSERT INTO cbt_remedial_peserta
-                (ujian_id, peserta_id, mode, siswa_id, nis, nama_siswa, kelas_nama, soal_ids_json, jumlah_soal_awal, jumlah_soal_remedial, poin_awal_benar, total_bobot_ujian, nilai_awal, kkm, cap_kkm, durasi_menit, status, waktu_mulai, waktu_selesai, jawaban_json, jumlah_benar_remedial, jumlah_salah_remedial, nilai_remedial_murni, nilai_gabungan, nilai_akhir)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON DUPLICATE KEY UPDATE
-                    soal_ids_json = VALUES(soal_ids_json),
-                    jumlah_soal_awal = VALUES(jumlah_soal_awal),
-                    jumlah_soal_remedial = VALUES(jumlah_soal_remedial),
-                    poin_awal_benar = VALUES(poin_awal_benar),
-                    total_bobot_ujian = VALUES(total_bobot_ujian),
-                    nilai_awal = VALUES(nilai_awal),
-                    kkm = VALUES(kkm),
-                    cap_kkm = VALUES(cap_kkm),
-                    durasi_menit = VALUES(durasi_menit),
-                    status = VALUES(status),
-                    waktu_mulai = COALESCE(VALUES(waktu_mulai), waktu_mulai),
-                    waktu_selesai = COALESCE(VALUES(waktu_selesai), waktu_selesai),
-                    jawaban_json = COALESCE(NULLIF(VALUES(jawaban_json), ''), jawaban_json),
-                    jumlah_benar_remedial = VALUES(jumlah_benar_remedial),
-                    jumlah_salah_remedial = VALUES(jumlah_salah_remedial),
-                    nilai_remedial_murni = VALUES(nilai_remedial_murni),
-                    nilai_gabungan = VALUES(nilai_gabungan),
-                    nilai_akhir = VALUES(nilai_akhir)
-            ");
-
-            foreach ($payload['remedial_peserta'] as $rem) {
-                try {
-                    $uId = (int)($rem['ujian_id'] ?? 0);
-                    $nis = trim((string)($rem['nis'] ?? ''));
-                    $sId = !empty($rem['siswa_id']) ? (int)$rem['siswa_id'] : null;
-                    $remMode = (($rem['mode'] ?? 'remedial') === 'kosong') ? 'kosong' : 'remedial';
-                    if ($uId <= 0) continue;
-
-                    $stmtFindOnlineP->execute([$uId, $nis, $nis, $sId ?: -1]);
-                    $onlinePesertaId = (int)$stmtFindOnlineP->fetchColumn();
-                    if ($onlinePesertaId <= 0) continue;
-
-                    $stmtChkRem->execute([$onlinePesertaId, $remMode]);
-                    $exRem = $stmtChkRem->fetch(PDO::FETCH_ASSOC);
-                    if ($exRem && ($exRem['status'] ?? '') === 'Selesai' && ($rem['status'] ?? '') !== 'Selesai') {
-                        continue;
-                    }
-
-                    $stmtInsRem->execute([
-                        $uId,
-                        $onlinePesertaId,
-                        $remMode,
-                        $sId,
-                        $nis,
-                        $rem['nama_siswa'] ?? '',
-                        $rem['kelas_nama'] ?? '',
-                        $rem['soal_ids_json'] ?? '[]',
-                        (int)($rem['jumlah_soal_awal'] ?? 0),
-                        (int)($rem['jumlah_soal_remedial'] ?? 0),
-                        (float)($rem['poin_awal_benar'] ?? 0),
-                        (float)($rem['total_bobot_ujian'] ?? 0),
-                        (float)($rem['nilai_awal'] ?? 0),
-                        (int)($rem['kkm'] ?? 75),
-                        (int)($rem['cap_kkm'] ?? 1),
-                        (int)($rem['durasi_menit'] ?? 45),
-                        $rem['status'] ?? 'Terjadwal',
-                        $rem['waktu_mulai'] ?? null,
-                        $rem['waktu_selesai'] ?? null,
-                        $rem['jawaban_json'] ?? null,
-                        (int)($rem['jumlah_benar_remedial'] ?? 0),
-                        (int)($rem['jumlah_salah_remedial'] ?? 0),
-                        (float)($rem['nilai_remedial_murni'] ?? 0),
-                        (float)($rem['nilai_gabungan'] ?? 0),
-                        (float)($rem['nilai_akhir'] ?? 0)
-                    ]);
-                    $importedRemedial++;
-                } catch (\Throwable $e) {}
-            }
-        }
-
         echo json_encode([
             'success' => true,
             'message' => "Berhasil mengintegrasikan hasil ujian lokal ke Server Pusat!",
             'details' => [
                 'peserta' => $importedPeserta,
-                'absensi' => $importedAbsensi,
-                'remedial' => $importedRemedial
+                'absensi' => $importedAbsensi
             ]
         ]);
         exit;
@@ -10488,29 +10382,19 @@ class CbtController {
         // Ambil hanya data pengerjaan/nilai yang aktif atau selesai (hemat bandwidth & cepat)
         $peserta = $db->query("SELECT * FROM cbt_peserta WHERE status_pengerjaan IN ('Selesai', 'Mengerjakan', 'Sedang Mengerjakan', 'Terkunci', 'Pelanggaran') OR nilai_akhir > 0 OR (jawaban_json IS NOT NULL AND jawaban_json != '') ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
 
-        $remedialRows = [];
-        try {
-            if ($db->query("SHOW TABLES LIKE 'cbt_remedial_peserta'")->fetchColumn()) {
-                $remedialRows = $db->query("SELECT * FROM cbt_remedial_peserta ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-            }
-        } catch (\Throwable $e) {}
-
-        if (empty($peserta) && empty($remedialRows)) {
+        if (empty($peserta)) {
             echo json_encode(['success' => false, 'message' => 'Belum ada data pengerjaan atau nilai ujian siswa di server lokal ini.']);
             exit;
         }
 
-        $batches = [];
-        foreach (array_chunk($peserta, 150) as $chk) {
-            $batches[] = ['peserta' => $chk, 'sent_at' => date('Y-m-d H:i:s')];
-        }
-        foreach (array_chunk($remedialRows, 150) as $rChk) {
-            $batches[] = ['remedial_peserta' => $rChk, 'sent_at' => date('Y-m-d H:i:s')];
-        }
-
+        $chunks = array_chunk($peserta, 150);
         $totalSent = 0;
-        $totalRemSent = 0;
-        foreach ($batches as $chunkIdx => $payload) {
+        foreach ($chunks as $chunkIdx => $chunkRows) {
+            $payload = [
+                'peserta' => $chunkRows,
+                'sent_at' => date('Y-m-d H:i:s')
+            ];
+
             $ch = curl_init($targetEndpoint);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($ch, CURLOPT_POST, true);
@@ -10541,14 +10425,13 @@ class CbtController {
                 ]);
                 exit;
             }
-            $totalSent += (int)($data['details']['peserta'] ?? 0);
-            $totalRemSent += (int)($data['details']['remedial'] ?? 0);
+            $totalSent += (int)($data['details']['peserta'] ?? count($chunkRows));
         }
 
         echo json_encode([
             'success' => true,
-            'message' => "Hasil ujian ({$totalSent} nilai siswa & {$totalRemSent} data remedial/kosong dalam " . count($batches) . " batch) berhasil terkirim dan tersinkronisasi di Server Pusat!",
-            'details' => ['peserta' => $totalSent, 'remedial' => $totalRemSent]
+            'message' => "Hasil ujian ({$totalSent} nilai siswa dalam " . count($chunks) . " batch) berhasil terkirim dan tersinkronisasi di Server Pusat!",
+            'details' => ['peserta' => $totalSent]
         ]);
         exit;
     }
@@ -10582,1064 +10465,4 @@ class CbtController {
         header('Content-Type: application/json');
         
         $serverUrl = rtrim(trim($_POST['server_url'] ?? 'https://apk.masmifhda.sch.id'), '/');
-        $downloadUrl = $serverUrl . '/apk/download_standalone.php?force=1&token=' . urlencode('MIFHDA_CBT_SYNC_2026');
-
-        $baseDir = realpath(__DIR__ . '/../..');
-        $tempZip = $baseDir . '/temp_cbt_update_' . time() . '.zip';
-
-        // 1. Download zip dari server pusat via cURL
-        $fp = fopen($tempZip, 'w+');
-        $ch = curl_init($downloadUrl);
-        curl_setopt($ch, CURLOPT_FILE, $fp);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 120);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-        curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
-        $exec = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlErr = curl_error($ch);
-        curl_close($ch);
-        fclose($fp);
-
-        if (!$exec || $httpCode !== 200 || !file_exists($tempZip) || filesize($tempZip) < 1000) {
-            @unlink($tempZip);
-            echo json_encode([
-                'success' => false,
-                'message' => "Gagal mengunduh pembaruan dari server pusat. HTTP: {$httpCode}. Error: {$curlErr}"
-            ]);
-            exit;
-        }
-
-        // 2. Ekstrak file zip dengan aman (menjaga config/database.php)
-        $zip = new \ZipArchive();
-        if ($zip->open($tempZip) !== true) {
-            @unlink($tempZip);
-            echo json_encode(['success' => false, 'message' => 'Gagal membuka berkas zip paket pembaruan.']);
-            exit;
-        }
-
-        $updatedFiles = 0;
-        for ($i = 0; $i < $zip->numFiles; $i++) {
-            $filename = $zip->getNameIndex($i);
-            
-            // Lindungi konfigurasi koneksi database lokal
-            if ($filename === 'config/database.php' && file_exists($baseDir . '/config/database.php')) {
-                continue;
-            }
-
-            // Lindungi folder upload siswa jika ada
-            if (strpos($filename, 'public/uploads/') === 0 && file_exists($baseDir . '/' . $filename)) {
-                continue;
-            }
-
-            if ($zip->extractTo($baseDir, [$filename])) {
-                $updatedFiles++;
-            }
-        }
-        $zip->close();
-        @unlink($tempZip);
-
-        // Pastikan direktori storage & uploads ada
-        @mkdir($baseDir . '/storage/sessions', 0777, true);
-        @mkdir($baseDir . '/storage/cache', 0777, true);
-        @mkdir($baseDir . '/storage/logs', 0777, true);
-        @mkdir($baseDir . '/public/uploads/logo', 0777, true);
-
-        // 3. Pastikan skema database tabel CBT lokal up to date
-        try {
-            $db = \App\Core\Database::connect('core');
-            self::ensureTables($db);
-
-            // 4. Hitung ulang & pulihkan nilai siswa lokal yang jawaban_json-nya sudah ada
-            $candidatePeserta = $db->query("
-                SELECT p.id, p.ujian_id, p.jawaban_json, p.nilai_akhir, p.status_pengerjaan, p.jumlah_benar, p.jumlah_tidak_jawab
-                FROM cbt_peserta p
-                WHERE p.jawaban_json IS NOT NULL AND p.jawaban_json != ''
-            ")->fetchAll(\PDO::FETCH_ASSOC);
-
-            $soalCache = [];
-            foreach ($candidatePeserta as $cp) {
-                $uId = (int)$cp['ujian_id'];
-                if (!isset($soalCache[$uId])) {
-                    $stS = $db->prepare("SELECT id, nomor_urut, kunci_jawaban, bobot, tipe_soal, konten_tambahan FROM cbt_soal WHERE ujian_id = ? ORDER BY nomor_urut ASC, id ASC");
-                    $stS->execute([$uId]);
-                    $soalCache[$uId] = $stS->fetchAll(\PDO::FETCH_ASSOC);
-                }
-                $soals = $soalCache[$uId] ?? [];
-                if (!empty($soals)) {
-                    $eval = self::evaluatePesertaAnswers($soals, $cp['jawaban_json']);
-                    $curNilai = (float)($cp['nilai_akhir'] ?? 0);
-                    $newNilai = (float)$eval['nilaiAkhir'];
-                    if ($newNilai > $curNilai || $curNilai <= 0 || $cp['status_pengerjaan'] !== 'Selesai' || $eval['jumlahBenar'] > (int)($cp['jumlah_benar'] ?? 0)) {
-                        $stFix = $db->prepare("
-                            UPDATE cbt_peserta 
-                            SET status_pengerjaan = 'Selesai',
-                                jumlah_benar = ?,
-                                jumlah_salah = ?,
-                                jumlah_tidak_jawab = ?,
-                                nilai_akhir = ?,
-                                waktu_selesai = COALESCE(waktu_selesai, NOW())
-                            WHERE id = ?
-                        ");
-                        $stFix->execute([$eval['jumlahBenar'], $eval['jumlahSalah'], $eval['jumlahTidakJawab'], $newNilai, $cp['id']]);
-                    }
-                }
-            }
-        } catch (\Exception $e) {}
-
-        echo json_encode([
-            'success' => true,
-            'message' => "Engine CBT berhasil diperbarui ke versi paling mutakhir! ({$updatedFiles} berkas ter-update).",
-            'updated_files' => $updatedFiles
-        ]);
-        exit;
-    }
-
-    /**
-     * Helper untuk memasukkan payload data sinkronisasi ke database lokal
-     */
-    private static function importDataPayload($db, $dbSiakad, $data) {
-        $details = ['topik' => 0, 'bs_paket' => 0, 'bs_soal' => 0, 'jadwal' => 0, 'ujian' => 0, 'soal' => 0, 'siswa' => 0, 'kelas' => 0, 'absensi' => 0];
-
-        // 1. Topik Asesmen (Simpan ke Core & Siakad agar sinkron di kedua modul)
-        if (!empty($data['topik'])) {
-            $validTopikIds = array_filter(array_map('intval', array_column($data['topik'], 'id')));
-            if (!empty($validTopikIds)) {
-                $inClauseT = implode(',', $validTopikIds);
-                try {
-                    $db->exec("DELETE FROM bs_topik WHERE id NOT IN ($inClauseT)");
-                    if ($db !== $dbSiakad) {
-                        $dbSiakad->exec("DELETE FROM bs_topik WHERE id NOT IN ($inClauseT)");
-                    }
-                } catch (\Exception $e) {}
-            }
-
-            $sqlT = "INSERT INTO bs_topik (id, tahun_ajaran, semester, nama_topik, jenis, tgl_mulai, tgl_selesai, keterangan, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE nama_topik = VALUES(nama_topik), jenis = VALUES(jenis), status = VALUES(status), tgl_mulai = VALUES(tgl_mulai), tgl_selesai = VALUES(tgl_selesai), tahun_ajaran = VALUES(tahun_ajaran), semester = VALUES(semester), keterangan = VALUES(keterangan)";
-            $stmtT = $db->prepare($sqlT);
-            $stmtTSiakad = ($db !== $dbSiakad) ? $dbSiakad->prepare($sqlT) : null;
-            foreach ($data['topik'] as $t) {
-                try {
-                    $valsT = [$t['id'], $t['tahun_ajaran'] ?? '2026/2027', $t['semester'] ?? 'Ganjil', $t['nama_topik'], $t['jenis'] ?? ($t['jenis_topik'] ?? 'SAS'), $t['tgl_mulai'] ?? null, $t['tgl_selesai'] ?? null, $t['keterangan'] ?? ($t['deskripsi'] ?? null), $t['status'] ?? 'Terjadwal'];
-                    $stmtT->execute($valsT);
-                    if ($stmtTSiakad) {
-                        try { $stmtTSiakad->execute($valsT); } catch (\Exception $e2) {}
-                    }
-                    $details['topik']++;
-                } catch (\Exception $e) {}
-            }
-        }
-
-        // 1b. Paket Bank Soal (bs_paket)
-        if (!empty($data['bs_paket'])) {
-            try {
-                if (class_exists('\App\Controllers\BankSoalController')) {
-                    \App\Controllers\BankSoalController::ensureTables($db);
-                    if ($db !== $dbSiakad) {
-                        \App\Controllers\BankSoalController::ensureTables($dbSiakad);
-                    }
-                }
-            } catch (\Exception $e) {}
-
-            $validPaketIds = array_filter(array_map('intval', array_column($data['bs_paket'], 'id')));
-            if (!empty($validPaketIds)) {
-                $inClauseP = implode(',', $validPaketIds);
-                try {
-                    $db->exec("DELETE FROM bs_paket WHERE id NOT IN ($inClauseP)");
-                    if ($db !== $dbSiakad) {
-                        $dbSiakad->exec("DELETE FROM bs_paket WHERE id NOT IN ($inClauseP)");
-                    }
-                } catch (\Exception $e) {}
-            }
-
-            $sqlP = "INSERT INTO bs_paket (id, topik_id, mapel_nama, kelas_nama, kelas_sasaran, guru_id, guru_nama, kkm, durasi_menit, is_locked, locked_at, locked_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE topik_id = VALUES(topik_id), mapel_nama = VALUES(mapel_nama), kelas_nama = VALUES(kelas_nama), kelas_sasaran = VALUES(kelas_sasaran), guru_id = VALUES(guru_id), guru_nama = VALUES(guru_nama), kkm = VALUES(kkm), durasi_menit = VALUES(durasi_menit), is_locked = VALUES(is_locked)";
-            $stmtP = $db->prepare($sqlP);
-            $stmtPSiakad = ($db !== $dbSiakad) ? $dbSiakad->prepare($sqlP) : null;
-            foreach ($data['bs_paket'] as $p) {
-                try {
-                    $valsP = [$p['id'], $p['topik_id'], $p['mapel_nama'], $p['kelas_nama'] ?? 'Kelas X', $p['kelas_sasaran'] ?? null, $p['guru_id'] ?? null, $p['guru_nama'] ?? null, $p['kkm'] ?? 75, $p['durasi_menit'] ?? 90, $p['is_locked'] ?? 0, $p['locked_at'] ?? null, $p['locked_by'] ?? null];
-                    $stmtP->execute($valsP);
-                    if ($stmtPSiakad) {
-                        try { $stmtPSiakad->execute($valsP); } catch (\Exception $e2) {}
-                    }
-                    $details['bs_paket']++;
-                } catch (\Exception $e) {}
-            }
-        }
-
-        // 1c. Butir Soal Bank Soal (bs_soal)
-        if (!empty($data['bs_soal'])) {
-            $validSoalIds = array_filter(array_map('intval', array_column($data['bs_soal'], 'id')));
-            if (!empty($validSoalIds)) {
-                $inClauseS = implode(',', $validSoalIds);
-                try {
-                    $db->exec("DELETE FROM bs_soal WHERE id NOT IN ($inClauseS)");
-                    if ($db !== $dbSiakad) {
-                        $dbSiakad->exec("DELETE FROM bs_soal WHERE id NOT IN ($inClauseS)");
-                    }
-                } catch (\Exception $e) {}
-            }
-
-            $sqlBS = "INSERT INTO bs_soal (id, topik_id, paket_id, mapel_nama, kelas_nama, nomor_urut, tipe_soal, tingkat_kesulitan, skor_maksimal, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci_jawaban, konten_tambahan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE topik_id = VALUES(topik_id), paket_id = VALUES(paket_id), mapel_nama = VALUES(mapel_nama), kelas_nama = VALUES(kelas_nama), pertanyaan = VALUES(pertanyaan), kunci_jawaban = VALUES(kunci_jawaban), tipe_soal = VALUES(tipe_soal), konten_tambahan = VALUES(konten_tambahan), opsi_a = VALUES(opsi_a), opsi_b = VALUES(opsi_b), opsi_c = VALUES(opsi_c), opsi_d = VALUES(opsi_d), opsi_e = VALUES(opsi_e)";
-            $stmtBS = $db->prepare($sqlBS);
-            $stmtBSSiakad = ($db !== $dbSiakad) ? $dbSiakad->prepare($sqlBS) : null;
-            foreach ($data['bs_soal'] as $bs) {
-                try {
-                    $valsBS = [$bs['id'], $bs['topik_id'], $bs['paket_id'] ?? null, $bs['mapel_nama'], $bs['kelas_nama'] ?? null, $bs['nomor_urut'] ?? 1, $bs['tipe_soal'] ?? 'sec_pg', $bs['tingkat_kesulitan'] ?? 'Sedang', $bs['skor_maksimal'] ?? 2.00, $bs['pertanyaan'], $bs['opsi_a'] ?? null, $bs['opsi_b'] ?? null, $bs['opsi_c'] ?? null, $bs['opsi_d'] ?? null, $bs['opsi_e'] ?? null, $bs['kunci_jawaban'] ?? null, $bs['konten_tambahan'] ?? null];
-                    $stmtBS->execute($valsBS);
-                    if ($stmtBSSiakad) {
-                        try { $stmtBSSiakad->execute($valsBS); } catch (\Exception $e2) {}
-                    }
-                    $details['bs_soal']++;
-                } catch (\Exception $e) {}
-            }
-        }
-
-        // 2. Slot Jam
-        if (!empty($data['jam_slot'])) {
-            $stmtS = $db->prepare("INSERT INTO cbt_jam_slot (id, topik_id, urutan, label_sesi, jam_mulai, jam_selesai, is_istirahat) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE jam_mulai = VALUES(jam_mulai), jam_selesai = VALUES(jam_selesai), label_sesi = VALUES(label_sesi)");
-            foreach ($data['jam_slot'] as $s) {
-                try { $stmtS->execute([$s['id'], $s['topik_id'] ?? null, $s['urutan'], $s['label_sesi'], $s['jam_mulai'], $s['jam_selesai'], $s['is_istirahat'] ?? 0]); } catch (\Exception $e) {}
-            }
-        }
-
-        // 3. Jadwal Grid
-        if (!empty($data['jadwal_grid'])) {
-            $validGridIds = array_filter(array_map('intval', array_column($data['jadwal_grid'], 'id')));
-            if (!empty($validGridIds)) {
-                $inClauseG = implode(',', $validGridIds);
-                try {
-                    $db->exec("DELETE FROM cbt_jadwal_grid WHERE id NOT IN ($inClauseG)");
-                } catch (\Exception $e) {}
-            }
-            $stmtG = $db->prepare("INSERT INTO cbt_jadwal_grid (id, topik_id, ujian_id, mapel_nama, hari, jam_slot, kelas_id, kelas_nama, pengawas, ruang, tanggal) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE mapel_nama = VALUES(mapel_nama), ujian_id = VALUES(ujian_id), tanggal = VALUES(tanggal), hari = VALUES(hari), jam_slot = VALUES(jam_slot)");
-            foreach ($data['jadwal_grid'] as $g) {
-                try {
-                    $stmtG->execute([$g['id'], $g['topik_id'] ?? null, $g['ujian_id'] ?? 0, $g['mapel_nama'] ?? '', $g['hari'], $g['jam_slot'], $g['kelas_id'] ?? null, $g['kelas_nama'], $g['pengawas'] ?? null, $g['ruang'] ?? null, $g['tanggal'] ?? null]);
-                    $details['jadwal']++;
-                } catch (\Exception $e) {}
-            }
-        }
-
-        // 4. Ujian
-        if (!empty($data['ujian'])) {
-            $validUjianIds = array_filter(array_map('intval', array_column($data['ujian'], 'id')));
-            if (!empty($validUjianIds)) {
-                $inClauseU = implode(',', $validUjianIds);
-                try {
-                    $db->exec("DELETE FROM cbt_ujian WHERE id NOT IN ($inClauseU) AND id NOT IN (SELECT DISTINCT ujian_id FROM cbt_peserta)");
-                } catch (\Exception $e) {}
-            }
-            $stmtU = $db->prepare("INSERT INTO cbt_ujian (id, topik_id, paket_id, kode_ujian, nama_ujian, mapel_nama, kelas_nama, durasi_menit, kkm, acak_soal, acak_opsi, token, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE paket_id = VALUES(paket_id), nama_ujian = VALUES(nama_ujian), mapel_nama = VALUES(mapel_nama), kelas_nama = VALUES(kelas_nama), status = VALUES(status), durasi_menit = VALUES(durasi_menit), kkm = VALUES(kkm)");
-            foreach ($data['ujian'] as $u) {
-                try {
-                    $stmtU->execute([$u['id'], $u['topik_id'] ?? null, $u['paket_id'] ?? null, $u['kode_ujian'], $u['nama_ujian'], $u['mapel_nama'], $u['kelas_nama'], $u['durasi_menit'] ?? 60, $u['kkm'] ?? 75, $u['acak_soal'] ?? 1, $u['acak_opsi'] ?? 1, $u['token'] ?? '', $u['status'] ?? 'Aktif']);
-                    $details['ujian']++;
-                } catch (\Exception $e) {}
-            }
-        }
-
-        // 5. Soal (Bersihkan soal lama untuk ujian hari ini/mendatang atau yang belum ada peserta selesai agar tidak dobel 80 soal)
-        if (!empty($data['soal'])) {
-            $payloadUjianIds = array_unique(array_filter(array_map('intval', array_column($data['soal'], 'ujian_id'))));
-            // Sertakan juga ujian dari payload yang mungkin memiliki 0 soal di pusat & belum dikerjakan di lokal
-            $allPayloadUIds = !empty($data['ujian']) ? array_unique(array_filter(array_map('intval', array_column($data['ujian'], 'id')))) : [];
-            $cleanIds = [];
-            foreach (array_unique(array_merge($payloadUjianIds, $allPayloadUIds)) as $cid) {
-                if ($cid <= 0) continue;
-                try {
-                    // Biarkan ujian hari-hari sebelumnya yang sudah ada peserta Selesai di lokal
-                    $hasDonePast = (int)$db->query("SELECT COUNT(*) FROM cbt_peserta WHERE ujian_id = {$cid} AND status_pengerjaan = 'Selesai' AND DATE(COALESCE(waktu_selesai, waktu_mulai)) < CURDATE()")->fetchColumn();
-                    if ($hasDonePast === 0) {
-                        $cleanIds[] = $cid;
-                    }
-                } catch (\Throwable $e) {
-                    $cleanIds[] = $cid;
-                }
-            }
-            if (!empty($cleanIds)) {
-                $inCleanU = implode(',', $cleanIds);
-                try {
-                    $db->exec("DELETE FROM cbt_soal WHERE ujian_id IN ($inCleanU)");
-                } catch (\Exception $e) {}
-            }
-            $cleanIdMap = array_flip($cleanIds);
-            $stmtSoal = $db->prepare("INSERT INTO cbt_soal (id, ujian_id, nomor_urut, tipe_soal, pertanyaan, opsi_a, opsi_b, opsi_c, opsi_d, opsi_e, kunci_jawaban, bobot, konten_tambahan) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE pertanyaan = VALUES(pertanyaan), kunci_jawaban = VALUES(kunci_jawaban), tipe_soal = VALUES(tipe_soal), konten_tambahan = VALUES(konten_tambahan)");
-            foreach ($data['soal'] as $so) {
-                $soUId = (int)($so['ujian_id'] ?? 0);
-                if (!isset($cleanIdMap[$soUId])) continue;
-                try {
-                    $stmtSoal->execute([$so['id'], $so['ujian_id'], $so['nomor_urut'], $so['tipe_soal'] ?? 'sec_pg', $so['pertanyaan'], $so['opsi_a'] ?? null, $so['opsi_b'] ?? null, $so['opsi_c'] ?? null, $so['opsi_d'] ?? null, $so['opsi_e'] ?? null, $so['kunci_jawaban'] ?? null, $so['bobot'] ?? 1.00, $so['konten_tambahan'] ?? null]);
-                    $details['soal']++;
-                } catch (\Exception $e) {}
-            }
-        }
-
-        // 6. Token
-        if (!empty($data['token'])) {
-            $stmtTok = $db->prepare("INSERT INTO cbt_token (id, token, ujian_id, masa_berlaku_menit, status, created_at) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE status = VALUES(status), token = VALUES(token)");
-            foreach ($data['token'] as $tk) {
-                try { $stmtTok->execute([$tk['id'], $tk['token'], $tk['ujian_id'] ?? null, $tk['masa_berlaku_menit'] ?? 120, $tk['status'] ?? 'Aktif', $tk['created_at'] ?? date('Y-m-d H:i:s')]); } catch (\Exception $e) {}
-            }
-        }
-
-        // 7. Peserta Khusus & Denah
-        if (!empty($data['peserta_khusus'])) {
-            $stmtKj = $db->prepare("INSERT INTO cbt_peserta_khusus (id, nama_siswa, no_peserta, nis, tingkat, kelas_nama, username, password_plain, password_hash, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE nama_siswa = VALUES(nama_siswa), no_peserta = VALUES(no_peserta), status = VALUES(status)");
-            foreach ($data['peserta_khusus'] as $pk) {
-                try {
-                    $stmtKj->execute([$pk['id'], $pk['nama_siswa'], $pk['no_peserta'], $pk['nis'] ?? $pk['no_peserta'], $pk['tingkat'], $pk['kelas_nama'], $pk['username'], $pk['password_plain'], $pk['password_hash'], $pk['status'] ?? 'Aktif']);
-                    $details['siswa']++;
-                } catch (\Exception $e) {}
-            }
-        }
-        if (!empty($data['denah'])) {
-            $stmtD = $db->prepare("INSERT INTO cbt_denah_peserta (id, topik_id, ruang_id, nomor_meja, siswa_id, nis, nama_siswa, kelas_id, kelas_nama, tingkat) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE nama_siswa = VALUES(nama_siswa), nomor_meja = VALUES(nomor_meja)");
-            foreach ($data['denah'] as $dn) {
-                try { $stmtD->execute([$dn['id'], $dn['topik_id'] ?? null, $dn['ruang_id'], $dn['nomor_meja'], $dn['siswa_id'] ?? null, $dn['nis'], $dn['nama_siswa'], $dn['kelas_id'] ?? null, $dn['kelas_nama'], $dn['tingkat'] ?? null]); } catch (\Exception $e) {}
-            }
-        }
-
-        // 8. Ruang Ujian
-        if (!empty($data['ruang'])) {
-            $stmtR = $db->prepare("INSERT INTO cbt_ruang (id, kode_ruang, nama_ruang, tipe_meja, baris_samping, baris_belakang, kapasitas, lokasi, pengawas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE nama_ruang = VALUES(nama_ruang), kapasitas = VALUES(kapasitas)");
-            foreach ($data['ruang'] as $rg) {
-                try { $stmtR->execute([$rg['id'], $rg['kode_ruang'], $rg['nama_ruang'], $rg['tipe_meja'] ?? 1, $rg['baris_samping'] ?? 4, $rg['baris_belakang'] ?? 5, $rg['kapasitas'] ?? 20, $rg['lokasi'] ?? null, $rg['pengawas'] ?? null]); } catch (\Exception $e) {}
-            }
-        }
-
-        // 9. Pengaturan CBT
-        if (!empty($data['pengaturan'])) {
-            $stmtCfg = $db->prepare("INSERT INTO cbt_pengaturan (setting_key, setting_value, kategori, keterangan) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
-            foreach ($data['pengaturan'] as $cfg) {
-                try { $stmtCfg->execute([$cfg['setting_key'], $cfg['setting_value'], $cfg['kategori'] ?? 'keamanan', $cfg['keterangan'] ?? null]); } catch (\Exception $e) {}
-            }
-        }
-
-        // 10. Data Kelas
-        if (!empty($data['kelas'])) {
-            $stmtK = $db->prepare("INSERT INTO kelas (id, nama_kelas, tingkat) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE nama_kelas = VALUES(nama_kelas), tingkat = VALUES(tingkat)");
-            $stmtKSiakad = ($db !== $dbSiakad) ? $dbSiakad->prepare("INSERT INTO kelas (id, nama_kelas, tingkat) VALUES (?, ?, ?) ON DUPLICATE KEY UPDATE nama_kelas = VALUES(nama_kelas), tingkat = VALUES(tingkat)") : null;
-            foreach ($data['kelas'] as $k) {
-                try {
-                    $stmtK->execute([$k['id'], $k['nama_kelas'], $k['tingkat'] ?? 'X']);
-                    if ($stmtKSiakad) {
-                        try { $stmtKSiakad->execute([$k['id'], $k['nama_kelas'], $k['tingkat'] ?? 'X']); } catch (\Exception $e2) {}
-                    }
-                    $details['kelas']++;
-                } catch (\Exception $e) {}
-            }
-        }
-
-        // 11. Data Siswa Reguler
-        if (!empty($data['siswa'])) {
-            $stmtSsw = $db->prepare("INSERT INTO siswa (id, user_id, nis, nik, nama, status, kelas_id, jenis_kelamin) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE nama = VALUES(nama), nis = VALUES(nis), nik = VALUES(nik), status = VALUES(status), kelas_id = VALUES(kelas_id)");
-            $stmtSswSiakad = ($db !== $dbSiakad) ? $dbSiakad->prepare("INSERT INTO siswa (id, user_id, nis, nik, nama, status, kelas_id, jenis_kelamin) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE nama = VALUES(nama), nis = VALUES(nis), nik = VALUES(nik), status = VALUES(status), kelas_id = VALUES(kelas_id)") : null;
-            foreach ($data['siswa'] as $sw) {
-                try {
-                    $valsSw = [$sw['id'], $sw['user_id'] ?? null, $sw['nis'], $sw['nik'] ?? null, $sw['nama'] ?? ($sw['nama_lengkap'] ?? ''), $sw['status'] ?? 'Aktif', $sw['kelas_id'] ?? null, $sw['jenis_kelamin'] ?? 'L'];
-                    $stmtSsw->execute($valsSw);
-                    if ($stmtSswSiakad) {
-                        try { $stmtSswSiakad->execute($valsSw); } catch (\Exception $e2) {}
-                    }
-                    $details['siswa']++;
-                } catch (\Exception $e) {}
-            }
-        }
-
-        // 12. Data User Akun Login Siswa, Guru & Proktor
-        if (!empty($data['users'])) {
-            $stmtU = $db->prepare("INSERT INTO users (id, username, password_hash, plain_password, role_id, status) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE password_hash = VALUES(password_hash), plain_password = VALUES(plain_password), role_id = VALUES(role_id), status = VALUES(status)");
-            foreach ($data['users'] as $u) {
-                try {
-                    $stmtU->execute([$u['id'], $u['username'], $u['password_hash'], $u['plain_password'] ?? null, $u['role_id'], $u['status'] ?? 'active']);
-                } catch (\Exception $e) {}
-            }
-        }
-
-        // 12b. Data Guru & Pengawas
-        if (!empty($data['guru'])) {
-            $stmtG = $db->prepare("INSERT INTO guru (id, user_id, nama, nip, nik, is_kamad) VALUES (?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE nama = VALUES(nama), nip = VALUES(nip), nik = VALUES(nik)");
-            foreach ($data['guru'] as $g) {
-                try {
-                    $stmtG->execute([$g['id'], $g['user_id'] ?? null, $g['nama'], $g['nip'] ?? null, $g['nik'] ?? null, $g['is_kamad'] ?? 0]);
-                } catch (\Exception $e) {}
-            }
-        }
-
-        // 12c. Data Mata Pelajaran
-        if (!empty($data['mapel'])) {
-            try {
-                $db->exec("CREATE TABLE IF NOT EXISTS mapel (
-                    id INT AUTO_INCREMENT PRIMARY KEY,
-                    nama_mapel VARCHAR(150) NOT NULL,
-                    kode_mapel VARCHAR(50) DEFAULT NULL,
-                    kategori VARCHAR(50) DEFAULT 'Wajib',
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-            } catch (\Exception $e) {}
-
-            $stmtM = $db->prepare("INSERT INTO mapel (id, nama_mapel, kode_mapel, kategori) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE nama_mapel = VALUES(nama_mapel), kode_mapel = VALUES(kode_mapel), kategori = VALUES(kategori)");
-            foreach ($data['mapel'] as $m) {
-                try {
-                    $stmtM->execute([$m['id'], $m['nama_mapel'], $m['kode_mapel'] ?? null, $m['kategori'] ?? 'Wajib']);
-                } catch (\Exception $e) {}
-            }
-        }
-
-        // 12d. Data Pengawas Ruangan
-        if (!empty($data['ruang_pengawas'])) {
-            $stmtRP = $db->prepare("INSERT INTO cbt_ruang_pengawas (id, topik_id, ruang_id, sesi_label, jam_slot, guru_id, guru_nama) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE guru_id = VALUES(guru_id), guru_nama = VALUES(guru_nama)");
-            foreach ($data['ruang_pengawas'] as $rp) {
-                try {
-                    $stmtRP->execute([$rp['id'], $rp['topik_id'], $rp['ruang_id'], $rp['sesi_label'], $rp['jam_slot'] ?? null, $rp['guru_id'] ?? null, $rp['guru_nama']]);
-                } catch (\Exception $e) {}
-            }
-        }
-
-        // 13. Data Presensi / Absensi CBT Hari Ini
-        if (!empty($data['absensi'])) {
-            $stmtInsAbs = $db->prepare("
-                INSERT INTO cbt_absensi 
-                (tanggal, siswa_id, nis, nama_siswa, kelas_nama, tipe_peserta, topik_id, ujian_id, mapel_nama, jam_slot, waktu_scan, status, metode_scan, petugas_nama, ruang_nama)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ");
-            $stmtUpdAbs = $db->prepare("
-                UPDATE cbt_absensi 
-                SET waktu_scan = ?, status = ?, kelas_nama = ?, mapel_nama = ?, jam_slot = ?, petugas_nama = ?, ruang_nama = ?
-                WHERE id = ?
-            ");
-
-            foreach ($data['absensi'] as $a) {
-                try {
-                    $tgl = $a['tanggal'] ?? date('Y-m-d');
-                    $nis = trim((string)($a['nis'] ?? ''));
-                    $sid = !empty($a['siswa_id']) ? (int)$a['siswa_id'] : null;
-                    $mapel = $a['mapel_nama'] ?? '';
-
-                    $uId = !empty($a['ujian_id']) ? (int)$a['ujian_id'] : 0;
-                    $chk = $db->prepare("
-                        SELECT id FROM cbt_absensi 
-                        WHERE tanggal = ? 
-                          AND (nis = ? OR (siswa_id IS NOT NULL AND siswa_id = ?))
-                          AND (ujian_id = ? OR mapel_nama = ? OR (? = '' AND mapel_nama = ''))
-                        LIMIT 1
-                    ");
-                    $chk->execute([$tgl, $nis, $sid ?: -1, $uId, $mapel, $mapel]);
-                    $existId = $chk->fetchColumn();
-
-                    if ($existId) {
-                        $stmtUpdAbs->execute([
-                            $a['waktu_scan'] ?? date('Y-m-d H:i:s'),
-                            $a['status'] ?? 'Hadir',
-                            $a['kelas_nama'] ?? '',
-                            $mapel,
-                            $a['jam_slot'] ?? 'Sesi 1',
-                            $a['petugas_nama'] ?? 'Online Scan',
-                            $a['ruang_nama'] ?? 'Gerbang Madrasah',
-                            $existId
-                        ]);
-                    } else {
-                        $stmtInsAbs->execute([
-                            $tgl,
-                            $sid,
-                            $nis,
-                            $a['nama_siswa'],
-                            $a['kelas_nama'] ?? '',
-                            $a['tipe_peserta'] ?? 'reguler',
-                            $a['topik_id'] ?? null,
-                            $a['ujian_id'] ?? null,
-                            $mapel,
-                            $a['jam_slot'] ?? 'Sesi 1',
-                            $a['waktu_scan'] ?? date('Y-m-d H:i:s'),
-                            $a['status'] ?? 'Hadir',
-                            $a['metode_scan'] ?? 'ONLINE_SYNC',
-                            $a['petugas_nama'] ?? 'Online Scan',
-                            $a['ruang_nama'] ?? 'Gerbang Madrasah'
-                        ]);
-                    }
-                    $details['absensi']++;
-                } catch (\Exception $e) {}
-            }
-        }
-
-        // 14. Data Hasil Ujian / Nilai Peserta (cbt_peserta) dari Server Pusat
-        if (!empty($data['hasil_peserta'])) {
-            $stmtChkP = $db->prepare("SELECT id FROM cbt_peserta WHERE ujian_id = ? AND (nis = ? OR (siswa_id IS NOT NULL AND siswa_id = ?)) LIMIT 1");
-            $stmtUpdP = $db->prepare("
-                UPDATE cbt_peserta SET 
-                    status_pengerjaan = ?,
-                    jumlah_benar = ?,
-                    jumlah_salah = ?,
-                    jumlah_tidak_jawab = ?,
-                    nilai_akhir = ?,
-                    jawaban_json = ?,
-                    waktu_mulai = COALESCE(waktu_mulai, ?),
-                    waktu_selesai = COALESCE(?, waktu_selesai)
-                WHERE id = ?
-            ");
-            $stmtInsP = $db->prepare("
-                INSERT INTO cbt_peserta 
-                (ujian_id, siswa_id, nis, nama_siswa, kelas_nama, waktu_mulai, waktu_selesai, status_pengerjaan, jumlah_benar, jumlah_salah, jumlah_tidak_jawab, nilai_akhir, jawaban_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ");
-
-            foreach ($data['hasil_peserta'] as $hp) {
-                try {
-                    $uId = (int)$hp['ujian_id'];
-                    $nis = trim((string)($hp['nis'] ?? ''));
-                    $sId = !empty($hp['siswa_id']) ? (int)$hp['siswa_id'] : null;
-
-                    $stmtChkP->execute([$uId, $nis, $sId ?: -1]);
-                    $existPId = $stmtChkP->fetchColumn();
-
-                    if ($existPId) {
-                        $stmtUpdP->execute([
-                            $hp['status_pengerjaan'] ?? 'Selesai',
-                            $hp['jumlah_benar'] ?? 0,
-                            $hp['jumlah_salah'] ?? 0,
-                            $hp['jumlah_tidak_jawab'] ?? 0,
-                            $hp['nilai_akhir'] ?? 0,
-                            $hp['jawaban_json'] ?? null,
-                            $hp['waktu_mulai'] ?? null,
-                            $hp['waktu_selesai'] ?? null,
-                            $existPId
-                        ]);
-                    } else {
-                        $stmtInsP->execute([
-                            $uId,
-                            $sId,
-                            $nis,
-                            $hp['nama_siswa'] ?? '',
-                            $hp['kelas_nama'] ?? '',
-                            $hp['waktu_mulai'] ?? null,
-                            $hp['waktu_selesai'] ?? null,
-                            $hp['status_pengerjaan'] ?? 'Selesai',
-                            $hp['jumlah_benar'] ?? 0,
-                            $hp['jumlah_salah'] ?? 0,
-                            $hp['jumlah_tidak_jawab'] ?? 0,
-                            $hp['nilai_akhir'] ?? 0,
-                            $hp['jawaban_json'] ?? null
-                        ]);
-                    }
-                    $details['hasil'] = ($details['hasil'] ?? 0) + 1;
-                } catch (\Throwable $e) {}
-            }
-        }
-
-        // 15. Otomatis pulihkan status siswa di database lokal yang sudah memiliki skor agar berstatus 'Selesai'
-        try {
-            $db->exec("
-                UPDATE cbt_peserta 
-                SET status_pengerjaan = 'Selesai', 
-                    waktu_selesai = COALESCE(waktu_selesai, waktu_mulai, NOW()) 
-                WHERE status_pengerjaan IN ('Mengerjakan', 'Sedang Mengerjakan') 
-                  AND (jawaban_json IS NOT NULL OR nilai_akhir > 0 OR jumlah_benar > 0)
-            ");
-        } catch (\Throwable $e) {}
-
-        try {
-            self::syncJadwalWithUjian($db, $dbSiakad);
-        } catch (\Exception $e) {}
-
-        return $details;
-    }
-
-    public static function exportBackupFile() {
-        $ctx = self::getAuthContext();
-        $db = $ctx['db_core'];
-        $dbSiakad = $ctx['db_siakad'] ?? $db;
-
-        // Topik
-        $topikList = [];
-        try {
-            $topikList = $dbSiakad->query("SELECT * FROM bs_topik WHERE status != 'Arsip' OR status IS NULL ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-        } catch (\Exception $e) {}
-        if (empty($topikList)) {
-            try {
-                $topikList = $db->query("SELECT * FROM bs_topik WHERE status != 'Arsip' OR status IS NULL ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-            } catch (\Exception $e2) {}
-        }
-
-        // bs_paket
-        $bsPaketList = [];
-        try {
-            $bsPaketList = $dbSiakad->query("SELECT * FROM bs_paket ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-        } catch (\Exception $e) {}
-        if (empty($bsPaketList)) {
-            try {
-                $bsPaketList = $db->query("SELECT * FROM bs_paket ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-            } catch (\Exception $e2) {}
-        }
-
-        // bs_soal
-        $bsSoalList = [];
-        try {
-            $bsSoalList = $dbSiakad->query("SELECT * FROM bs_soal ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-        } catch (\Exception $e) {}
-        if (empty($bsSoalList)) {
-            try {
-                $bsSoalList = $db->query("SELECT * FROM bs_soal ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-            } catch (\Exception $e2) {}
-        }
-
-        // Auto-sinkron cbt_soal dari bs_soal jika belum ada atau ada pembaruan di Bank Soal
-        try {
-            $ujians = $db->query("SELECT id, paket_id, mapel_nama, kelas_nama, topik_id FROM cbt_ujian")->fetchAll(PDO::FETCH_ASSOC);
-            foreach ($ujians as $uExp) {
-                self::syncExamSoalFromBankSoal($db, $dbSiakad, $uExp);
-            }
-        } catch (\Throwable $e) {}
-
-        $payload = [
-            'status' => 'success',
-            'exported_at' => date('Y-m-d H:i:s'),
-            'topik' => $topikList,
-            'bs_paket' => $bsPaketList,
-            'bs_soal' => $bsSoalList,
-            'jam_slot' => $db->query("SELECT * FROM cbt_jam_slot ORDER BY urutan ASC")->fetchAll(PDO::FETCH_ASSOC),
-            'jadwal_grid' => $db->query("SELECT * FROM cbt_jadwal_grid ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC),
-            'ujian' => $db->query("SELECT * FROM cbt_ujian ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC),
-            'soal' => $db->query("SELECT * FROM cbt_soal ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC),
-            'token' => $db->query("SELECT * FROM cbt_token ORDER BY id DESC LIMIT 500")->fetchAll(PDO::FETCH_ASSOC),
-            'peserta_khusus' => $db->query("SELECT * FROM cbt_peserta_khusus WHERE status = 'Aktif' ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC),
-            'denah' => $db->query("SELECT * FROM cbt_denah_peserta ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC),
-            'ruang' => $db->query("SELECT * FROM cbt_ruang ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC),
-            'pengaturan' => $db->query("SELECT * FROM cbt_pengaturan")->fetchAll(PDO::FETCH_ASSOC),
-            'absensi' => $db->query("SELECT * FROM cbt_absensi WHERE tanggal = CURDATE() OR DATE(waktu_scan) = CURDATE()")->fetchAll(PDO::FETCH_ASSOC),
-        ];
-
-        $json = json_encode($payload, JSON_PRETTY_PRINT);
-        $filename = 'CBT_PAKET_SEMI_ONLINE_' . date('Ymd_His') . '.json';
-
-        header('Content-Type: application/json');
-        header('Content-Disposition: attachment; filename="' . $filename . '"');
-        header('Content-Length: ' . strlen($json));
-        echo $json;
-        exit;
-    }
-
-    public static function importBackupFile() {
-        $ctx = self::getAuthContext();
-        $db = $ctx['db_core'];
-        $dbSiakad = $ctx['db_siakad'] ?? $db;
-
-        if (!empty($_FILES['backup_file']['tmp_name'])) {
-            $content = file_get_contents($_FILES['backup_file']['tmp_name']);
-            $data = json_decode($content, true);
-            if ($data && ($data['status'] ?? '') === 'success') {
-                self::importDataPayload($db, $dbSiakad, $data);
-                redirect('/cbt/semi-online?imported=1');
-            }
-        }
-        redirect('/cbt/semi-online?err=1');
-    }
-
-    /**
-     * Download Paket Standalone Server CBT Madrasah (.zip)
-     */
-    public static function downloadStandaloneZip() {
-        $zipFile = __DIR__ . '/../../public/downloads/cbt_standalone_madrasah.zip';
-        if (!file_exists($zipFile) || (time() - filemtime($zipFile) > 86400)) {
-            require_once __DIR__ . '/../../tools/build_cbt_standalone.php';
-            build_cbt_standalone_package();
-        }
-
-        if (!file_exists($zipFile)) {
-            die("File paket standalone belum berhasil digenerate.");
-        }
-
-        header('Content-Type: application/zip');
-        header('Content-Disposition: attachment; filename="cbt_standalone_madrasah.zip"');
-        header('Content-Length: ' . filesize($zipFile));
-        header('Pragma: no-cache');
-        readfile($zipFile);
-        exit;
-    }
-
-    /**
-     * Helper internal: Ambil baris peserta saat ini untuk ujian tertentu.
-     */
-    private static function getCurrentPesertaRowForUjian($db, $ujian_id) {
-        $userId = (int)($_SESSION['user_id'] ?? 0);
-        $roleId = (int)($_SESSION['role_id'] ?? 0);
-        $siswaSessionId = (int)($_SESSION['siswa_id'] ?? 0);
-        $isCbtOnly = !empty($_SESSION['is_cbt_only']);
-
-        try {
-            if ($isCbtOnly || $roleId === 7) {
-                $stK = $db->prepare("SELECT no_peserta, nis FROM cbt_peserta_khusus WHERE id = ? LIMIT 1");
-                $stK->execute([$siswaSessionId]);
-                $rK = $stK->fetch(PDO::FETCH_ASSOC);
-                $noP = $rK['no_peserta'] ?: ($rK['nis'] ?: ('KJ-' . $siswaSessionId));
-                $stP = $db->prepare("SELECT id, status_pengerjaan, reset_count, violation_count, nama_siswa, kelas_nama FROM cbt_peserta WHERE ujian_id = ? AND (nis = ? OR (nis = ? AND ? != '')) ORDER BY id DESC LIMIT 1");
-                $stP->execute([$ujian_id, $noP, $rK['nis'] ?? '', $rK['nis'] ?? '']);
-                return $stP->fetch(PDO::FETCH_ASSOC) ?: null;
-            } else {
-                $stS = $db->prepare("SELECT id, nis FROM siswa WHERE (user_id = ? AND ? > 0) OR (id = ? AND ? > 0) LIMIT 1");
-                $stS->execute([$userId, $userId, $siswaSessionId, $siswaSessionId]);
-                $rS = $stS->fetch(PDO::FETCH_ASSOC);
-                $swId = (int)($rS['id'] ?? $siswaSessionId);
-                $swNis = (string)($rS['nis'] ?? '');
-                $stP = $db->prepare("SELECT id, status_pengerjaan, reset_count, violation_count, nama_siswa, kelas_nama FROM cbt_peserta WHERE ujian_id = ? AND ((siswa_id IS NOT NULL AND siswa_id = ?) OR (nis = ? AND ? != '')) ORDER BY id DESC LIMIT 1");
-                $stP->execute([$ujian_id, $swId ?: -1, $swNis, $swNis]);
-                return $stP->fetch(PDO::FETCH_ASSOC) ?: null;
-            }
-        } catch (\Throwable $e) {
-            return null;
-        }
-    }
-
-    /**
-     * Catat +1 pelanggaran jika siswa sudah Mengerjakan lalu lolos kembali ke Tata Tertib / Token.
-     */
-    private static function recordBackEscapeViolation($db, $pesertaRow, $ujianInfo, $sourceLabel) {
-        if (empty($pesertaRow['id'])) return;
-        $pid = (int)$pesertaRow['id'];
-        $nowTs = time();
-        $debKey = 'cbt_last_escape_at_' . $pid;
-        if (!empty($_SESSION[$debKey]) && ($nowTs - (int)$_SESSION[$debKey]) < 3) {
-            return;
-        }
-        $_SESSION[$debKey] = $nowTs;
-
-        $resetCnt = (int)($pesertaRow['reset_count'] ?? 0);
-        $sessKey = 'cbt_sess_viol_' . $pid . '_r' . $resetCnt;
-        $newSessViol = (int)($_SESSION[$sessKey] ?? 0) + 1;
-        $_SESSION[$sessKey] = $newSessViol;
-
-        $cbtSettings = self::getAllPengaturan($db);
-        $maxViol = max(1, (int)($cbtSettings['max_tab_violations'] ?? 3));
-        $lockNow = ($newSessViol >= $maxViol);
-
-        try {
-            if ($lockNow) {
-                $db->prepare("UPDATE cbt_peserta SET status_pengerjaan = 'Terkunci', violation_count = COALESCE(violation_count, 0) + 1 WHERE id = ?")->execute([$pid]);
-            } else {
-                $db->prepare("UPDATE cbt_peserta SET violation_count = COALESCE(violation_count, 0) + 1 WHERE id = ?")->execute([$pid]);
-            }
-            $stCnt = $db->prepare("SELECT COUNT(*) FROM cbt_pelanggaran_log WHERE peserta_id = ?");
-            $stCnt->execute([$pid]);
-            $totalLog = (int)$stCnt->fetchColumn() + 1;
-
-            $reason = $lockNow ? "Terkunci Pelanggaran ({$sourceLabel})" : $sourceLabel;
-            $stLog = $db->prepare("INSERT INTO cbt_pelanggaran_log (peserta_id, nama_siswa, kelas_nama, nama_ujian, reason, violation_count) VALUES (?, ?, ?, ?, ?, ?)");
-            $stLog->execute([
-                $pid,
-                $pesertaRow['nama_siswa'] ?? 'Siswa',
-                $pesertaRow['kelas_nama'] ?? '',
-                $ujianInfo['mapel_nama'] ?? ($ujianInfo['nama_ujian'] ?? 'Ujian'),
-                substr($reason, 0, 115),
-                $totalLog
-            ]);
-        } catch (\Throwable $e) {}
-    }
-
-    /**
-     * Halaman Tata Tertib (Tahap 1 sebelum Konfirmasi Token & Ruang Ujian)
-     */
-    public static function tataTertib() {
-        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-        header('Pragma: no-cache');
-        header('Expires: 0');
-
-        $ctx = self::getAuthContext(true);
-        $db = $ctx['db_core'];
-
-        $ujian_id = isset($_GET['ujian_id']) ? (int)$_GET['ujian_id'] : 0;
-        $isAdminPreview = !empty($_GET['admin_preview']) && !in_array((int)($_SESSION['role_id'] ?? 0), [3, 7], true) && empty($_SESSION['is_cbt_only']);
-        $pKelas = trim($_GET['preview_kelas'] ?? '');
-        $pDate = trim($_GET['preview_date'] ?? date('Y-m-d'));
-        $dashboardUrl = $isAdminPreview
-            ? base_url('apk/cbt.php?admin_preview=1&preview_kelas=' . urlencode($pKelas) . '&preview_date=' . urlencode($pDate))
-            : base_url('apk/cbt.php');
-
-        if ($ujian_id <= 0) {
-            header('Location: ' . $dashboardUrl);
-            exit;
-        }
-
-        $stmtU = $db->prepare("SELECT * FROM cbt_ujian WHERE id = ? LIMIT 1");
-        $stmtU->execute([$ujian_id]);
-        $ujianInfo = $stmtU->fetch(PDO::FETCH_ASSOC);
-        if (!$ujianInfo) {
-            header('Location: ' . $dashboardUrl);
-            exit;
-        }
-
-        if ($isAdminPreview) {
-            if ($pKelas === '') $pKelas = (string)($ujianInfo['kelas_nama'] ?? 'X E.1');
-            $dashboardUrl = base_url('apk/cbt.php?admin_preview=1&preview_kelas=' . urlencode($pKelas) . '&preview_date=' . urlencode($pDate));
-            $nextTokenUrl = base_url('cbt/konfirmasi-token?ujian_id=' . $ujian_id . '&admin_preview=1&preview_kelas=' . urlencode($pKelas) . '&preview_date=' . urlencode($pDate));
-            $kerjakanUrl = base_url('cbt/kerjakan?ujian_id=' . $ujian_id . '&admin_preview=1&preview_kelas=' . urlencode($pKelas) . '&preview_date=' . urlencode($pDate));
-        } else {
-            $nextTokenUrl = base_url('cbt/konfirmasi-token?ujian_id=' . $ujian_id);
-            $kerjakanUrl = base_url('cbt/kerjakan?ujian_id=' . $ujian_id);
-            $pRow = self::getCurrentPesertaRowForUjian($db, $ujian_id);
-            $statusNow = (string)($pRow['status_pengerjaan'] ?? '');
-
-            if ($statusNow === 'Selesai') {
-                header('Location: ' . $dashboardUrl);
-                exit;
-            }
-            if (in_array($statusNow, ['Mengerjakan', 'Sedang Mengerjakan'], true)) {
-                self::recordBackEscapeViolation($db, $pRow, $ujianInfo, 'Kembali ke Halaman Tata Tertib Saat Ujian Aktif');
-                header('Location: ' . $kerjakanUrl);
-                exit;
-            }
-            if ($statusNow === 'Terkunci') {
-                header('Location: ' . $kerjakanUrl);
-                exit;
-            }
-        }
-
-        $stCnt = $db->prepare("SELECT COUNT(*) FROM cbt_soal WHERE ujian_id = ?");
-        $stCnt->execute([$ujian_id]);
-        $jumlahSoal = (int)$stCnt->fetchColumn();
-
-        $cbtSettings = self::getAllPengaturan($db);
-        $maxPelanggaran = (int)($cbtSettings['max_tab_violations'] ?? ($cbtSettings['max_violations'] ?? 3));
-        if ($maxPelanggaran <= 0) $maxPelanggaran = 3;
-        $lockHours = max(0, min(72, (int)($cbtSettings['back_spam_lock_hours'] ?? 10)));
-
-        $statusUrl = base_url('cbt/api/status-peserta?ujian_id=' . $ujian_id);
-        $lockBackUrl = base_url('cbt/api/lock-back-spam');
-        $loginUrl = base_url('apk/login.php');
-        include __DIR__ . '/../../resources/views/cbt/tata_tertib.php';
-    }
-
-    /**
-     * Halaman Konfirmasi Token (Tahap 2 setelah Tata Tertib, sebelum Ruang Ujian)
-     */
-    public static function tokenUjian() {
-        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-        header('Pragma: no-cache');
-        header('Expires: 0');
-
-        $ctx = self::getAuthContext(true);
-        $db = $ctx['db_core'];
-
-        $ujian_id = isset($_GET['ujian_id']) ? (int)$_GET['ujian_id'] : 0;
-        $isAdminPreview = !empty($_GET['admin_preview']) && !in_array((int)($_SESSION['role_id'] ?? 0), [3, 7], true) && empty($_SESSION['is_cbt_only']);
-        $pKelas = trim($_GET['preview_kelas'] ?? '');
-        $pDate = trim($_GET['preview_date'] ?? date('Y-m-d'));
-        $dashboardUrl = $isAdminPreview
-            ? base_url('apk/cbt.php?admin_preview=1&preview_kelas=' . urlencode($pKelas) . '&preview_date=' . urlencode($pDate))
-            : base_url('apk/cbt.php');
-
-        if ($ujian_id <= 0) {
-            header('Location: ' . $dashboardUrl);
-            exit;
-        }
-
-        $stmtU = $db->prepare("SELECT * FROM cbt_ujian WHERE id = ? LIMIT 1");
-        $stmtU->execute([$ujian_id]);
-        $ujianInfo = $stmtU->fetch(PDO::FETCH_ASSOC);
-        if (!$ujianInfo) {
-            header('Location: ' . $dashboardUrl);
-            exit;
-        }
-
-        $tokenResmi = strtoupper(trim((string)($ujianInfo['token'] ?? '')));
-
-        if ($isAdminPreview) {
-            if ($pKelas === '') $pKelas = (string)($ujianInfo['kelas_nama'] ?? 'X E.1');
-            $dashboardUrl = base_url('apk/cbt.php?admin_preview=1&preview_kelas=' . urlencode($pKelas) . '&preview_date=' . urlencode($pDate));
-            $kerjakanUrl = base_url('cbt/kerjakan?ujian_id=' . $ujian_id . '&admin_preview=1&preview_kelas=' . urlencode($pKelas) . '&preview_date=' . urlencode($pDate));
-        } else {
-            $kerjakanUrl = base_url('cbt/kerjakan?ujian_id=' . $ujian_id . ($tokenResmi !== '' ? '&token=' . urlencode($tokenResmi) : ''));
-            $pRow = self::getCurrentPesertaRowForUjian($db, $ujian_id);
-            $statusNow = (string)($pRow['status_pengerjaan'] ?? '');
-
-            if ($statusNow === 'Selesai') {
-                header('Location: ' . $dashboardUrl);
-                exit;
-            }
-            if (in_array($statusNow, ['Mengerjakan', 'Sedang Mengerjakan'], true)) {
-                self::recordBackEscapeViolation($db, $pRow, $ujianInfo, 'Kembali ke Halaman Token Saat Ujian Aktif');
-                header('Location: ' . $kerjakanUrl);
-                exit;
-            }
-            if ($statusNow === 'Terkunci') {
-                header('Location: ' . $kerjakanUrl);
-                exit;
-            }
-        }
-
-        $stCnt = $db->prepare("SELECT COUNT(*) FROM cbt_soal WHERE ujian_id = ?");
-        $stCnt->execute([$ujian_id]);
-        $jumlahSoal = (int)$stCnt->fetchColumn();
-
-        $cbtSettings = self::getAllPengaturan($db);
-        $lockHours = max(0, min(72, (int)($cbtSettings['back_spam_lock_hours'] ?? 10)));
-        $statusUrl = base_url('cbt/api/status-peserta?ujian_id=' . $ujian_id);
-        $lockBackUrl = base_url('cbt/api/lock-back-spam');
-        $loginUrl = base_url('apk/login.php');
-
-        include __DIR__ . '/../../resources/views/cbt/token_ujian.php';
-    }
-
-    /**
-     * API Import Log Pelanggaran & Akun Terkunci dari Server Lokal Semi-Online ke Pusat
-     */
-    public static function apiImportPelanggaranOnline() {
-        header('Content-Type: application/json');
-        $syncSecret = 'MIFHDA_CBT_SYNC_2026';
-        $providedToken = $_REQUEST['token'] ?? $_SERVER['HTTP_X_SYNC_TOKEN'] ?? '';
-        self::ensureSession();
-        if ($providedToken !== $syncSecret && empty($_SESSION['user_id'])) {
-            http_response_code(401);
-            echo json_encode(['status' => 'error', 'message' => 'Akses ditolak: Token sinkronisasi tidak valid.']);
-            exit;
-        }
-        $db = \App\Core\Database::connect('core');
-        self::ensureTables($db);
-
-        $rawInput = file_get_contents('php://input');
-        $payload = json_decode($rawInput, true);
-        if (!$payload && !empty($_POST['payload'])) {
-            $payload = json_decode($_POST['payload'], true);
-        }
-        if (!$payload) {
-            echo json_encode(['status' => 'error', 'message' => 'Payload pelanggaran tidak valid.']);
-            exit;
-        }
-
-        $importedLog = 0;
-        $importedLock = 0;
-
-        if (!empty($payload['pelanggaran']) && is_array($payload['pelanggaran'])) {
-            $db->exec("CREATE TABLE IF NOT EXISTS cbt_pelanggaran_log (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                peserta_id INT NOT NULL,
-                nama_siswa VARCHAR(150) DEFAULT '',
-                kelas_nama VARCHAR(100) DEFAULT '',
-                nama_ujian VARCHAR(255) DEFAULT '',
-                reason VARCHAR(120) DEFAULT 'Keluar Tab',
-                violation_count INT DEFAULT 1,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-                INDEX idx_created (created_at),
-                INDEX idx_peserta (peserta_id)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-            $stChk = $db->prepare("SELECT id FROM cbt_pelanggaran_log WHERE nama_siswa = ? AND kelas_nama = ? AND reason = ? AND created_at = ? LIMIT 1");
-            $stIns = $db->prepare("INSERT INTO cbt_pelanggaran_log (peserta_id, nama_siswa, kelas_nama, nama_ujian, reason, violation_count, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)");
-            foreach ($payload['pelanggaran'] as $row) {
-                $nm = trim((string)($row['nama_siswa'] ?? 'Siswa'));
-                $kl = trim((string)($row['kelas_nama'] ?? ''));
-                $rs = trim((string)($row['reason'] ?? 'Keluar Tab'));
-                $ca = trim((string)($row['created_at'] ?? date('Y-m-d H:i:s')));
-                $stChk->execute([$nm, $kl, $rs, $ca]);
-                if (!$stChk->fetchColumn()) {
-                    $stIns->execute([(int)($row['peserta_id'] ?? 0), $nm, $kl, trim((string)($row['nama_ujian'] ?? 'Ujian')), $rs, (int)($row['violation_count'] ?? 1), $ca]);
-                    $importedLog++;
-                }
-            }
-        }
-
-        if (!empty($payload['login_lock']) && is_array($payload['login_lock'])) {
-            $db->exec("CREATE TABLE IF NOT EXISTS cbt_login_lock (
-                id INT AUTO_INCREMENT PRIMARY KEY,
-                user_key VARCHAR(120) NOT NULL UNIQUE,
-                nama_siswa VARCHAR(150) DEFAULT '',
-                kelas_nama VARCHAR(100) DEFAULT '',
-                reason VARCHAR(200) DEFAULT 'Spam Tombol Kembali',
-                locked_until DATETIME NOT NULL,
-                created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
-            $stLk = $db->prepare("INSERT INTO cbt_login_lock (user_key, nama_siswa, kelas_nama, reason, locked_until) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE nama_siswa = VALUES(nama_siswa), kelas_nama = VALUES(kelas_nama), reason = VALUES(reason), locked_until = GREATEST(locked_until, VALUES(locked_until))");
-            foreach ($payload['login_lock'] as $lk) {
-                $stLk->execute([$lk['user_key'] ?? '', $lk['nama_siswa'] ?? '', $lk['kelas_nama'] ?? '', $lk['reason'] ?? 'Spam Tombol Kembali', $lk['locked_until'] ?? date('Y-m-d H:i:s')]);
-                $importedLock++;
-            }
-        }
-
-        echo json_encode([
-            'status' => 'success',
-            'message' => "Berhasil menyatukan {$importedLog} log pelanggaran & {$importedLock} akun terkunci ke pusat!",
-            'imported' => ['pelanggaran' => $importedLog, 'login_lock' => $importedLock]
-        ]);
-        exit;
-    }
-
-    /**
-     * AJAX Push Log Pelanggaran & Kunci Login dari Server Lokal ke Server Pusat
-     */
-    public static function ajaxPushPelanggaranOnline() {
-        header('Content-Type: application/json');
-        $ctx = self::getAuthContext();
-        $db = $ctx['db_core'];
-        self::ensureTables($db);
-
-        $serverUrl = rtrim(trim($_POST['server_url'] ?? 'https://apk.masmifhda.sch.id'), '/');
-        $targetEndpoint = $serverUrl . '/apk/cbt_sync_api.php?action=import_pelanggaran&token=' . urlencode('MIFHDA_CBT_SYNC_2026');
-
-        $pelanggaran = [];
-        try {
-            if ($db->query("SHOW TABLES LIKE 'cbt_pelanggaran_log'")->fetchColumn()) {
-                $pelanggaran = $db->query("SELECT * FROM cbt_pelanggaran_log ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-            }
-        } catch (\Throwable $e) {}
-
-        $loginLock = [];
-        try {
-            if ($db->query("SHOW TABLES LIKE 'cbt_login_lock'")->fetchColumn()) {
-                $loginLock = $db->query("SELECT * FROM cbt_login_lock WHERE locked_until > NOW() ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
-            }
-        } catch (\Throwable $e) {}
-
-        if (empty($pelanggaran) && empty($loginLock)) {
-            echo json_encode(['success' => false, 'message' => 'Belum ada catatan pelanggaran atau akun terkunci di server lokal ini.']);
-            exit;
-        }
-
-        $payload = ['pelanggaran' => $pelanggaran, 'login_lock' => $loginLock, 'sent_at' => date('Y-m-d H:i:s')];
-        $ch = curl_init($targetEndpoint);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, ['payload' => json_encode($payload)]);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 60);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
-        curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
-        $response = curl_exec($ch);
-        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $curlErr = curl_error($ch);
-        curl_close($ch);
-
-        if ($curlErr || $httpCode !== 200 || empty($response)) {
-            echo json_encode(['success' => false, 'message' => "Gagal mengirim ke pusat ({$targetEndpoint}). HTTP: {$httpCode}. Error: {$curlErr}"]);
-            exit;
-        }
-        $resData = json_decode($response, true);
-        if (!$resData || ($resData['status'] ?? '') !== 'success') {
-            echo json_encode(['success' => false, 'message' => $resData['message'] ?? 'Respon server pusat tidak valid.']);
-            exit;
-        }
-        echo json_encode(['success' => true, 'message' => $resData['message'], 'details' => $resData['imported'] ?? ['pelanggaran' => count($pelanggaran), 'login_lock' => count($loginLock)]]);
-        exit;
-    }
-
-    /**
-     * API cek status pengerjaan peserta (digunakan pageshow bfcache di Tata Tertib & Token)
-     */
-    public static function ajaxStatusPeserta() {
-        header('Content-Type: application/json; charset=utf-8');
-        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-        $ctx = self::getAuthContext(true);
-        $db = $ctx['db_core'];
-        $ujian_id = isset($_GET['ujian_id']) ? (int)$_GET['ujian_id'] : 0;
-        if ($ujian_id <= 0) {
-            echo json_encode(['success' => false, 'status' => '']);
-            exit;
-        }
-        $pRow = self::getCurrentPesertaRowForUjian($db, $ujian_id);
-        $status = (string)($pRow['status_pengerjaan'] ?? '');
-        if (!empty($_GET['record_escape']) && in_array($status, ['Mengerjakan', 'Sedang Mengerjakan'], true)) {
-            $stU = $db->prepare("SELECT id, nama_ujian, mapel_nama FROM cbt_ujian WHERE id = ? LIMIT 1");
-            $stU->execute([$ujian_id]);
-            $uInfo = $stU->fetch(PDO::FETCH_ASSOC) ?: [];
-            $src = trim((string)($_GET['source'] ?? 'Kembali ke Halaman Sebelumnya'));
-            self::recordBackEscapeViolation($db, $pRow, $uInfo, $src . ' Saat Ujian Aktif');
-        }
-        echo json_encode(['success' => true, 'status' => $status]);
-        exit;
-    }
-}
+... [truncated for diff preview]
