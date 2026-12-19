@@ -182,8 +182,12 @@ $tglCetak = date('d') . ' ' . ($bulanIndo[(int)date('n')] ?? date('F')) . ' ' . 
 </style>
 </head>
 <body>
-<div class="no-print">
-    <div style="font-size:13px; font-weight:700; color:#334155;">Pratinjau Dokumen Resmi (Ukuran A4)</div>
+<div class="no-print" style="flex-wrap:wrap;">
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+        <span style="font-size:12px; font-weight:700; color:#334155;">Petugas TTD:</span>
+        <input type="text" id="inpJabatanPetugas" value="Pengelola Tabungan / Bendahara" oninput="document.getElementById('ttdJabatanPetugas').textContent = this.value" style="padding:7px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:12px; font-weight:600; width:200px;">
+        <input type="text" id="inpNamaPetugas" value="<?= htmlspecialchars($batchInfo['created_by'] ?? ($_SESSION['nama'] ?? 'Administrator')) ?>" oninput="document.getElementById('ttdNamaPetugas').textContent = this.value" style="padding:7px 10px; border:1px solid #cbd5e1; border-radius:8px; font-size:12px; font-weight:700; width:190px;" placeholder="Nama Petugas...">
+    </div>
     <button class="btn-print" onclick="window.print()">🖨️ Cetak Dokumen (A4)</button>
 </div>
 
@@ -276,9 +280,9 @@ $tglCetak = date('d') . ' ' . ($bulanIndo[(int)date('n')] ?? date('F')) . ' ' . 
             <div><b><u><?= htmlspecialchars($namaKepala) ?></u></b></div>
         </div>
         <div class="ttd-box">
-            <div>Margorahayu, <?= $tglCetak ?><br>Pengelola Tabungan / Bendahara</div>
+            <div>Margorahayu, <?= $tglCetak ?><br><span id="ttdJabatanPetugas" contenteditable="true" style="outline:none;">Pengelola Tabungan / Bendahara</span></div>
             <div style="height:60px;"></div>
-            <div><b><u><?= htmlspecialchars($batchInfo['created_by'] ?? ($_SESSION['nama'] ?? 'Administrator')) ?></u></b></div>
+            <div><b><u id="ttdNamaPetugas" contenteditable="true" style="outline:none;"><?= htmlspecialchars($batchInfo['created_by'] ?? ($_SESSION['nama'] ?? 'Administrator')) ?></u></b></div>
         </div>
     </div>
 </div>
